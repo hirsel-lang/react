@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  HIRSEL_VERSION: v0.4.2-pre
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Hirsel
+        run: |
+          curl -fsSL https://hirsel.ai/install.sh -o "$RUNNER_TEMP/install.sh"
+          HIRSEL_INSTALL_DIR="$HOME/.hirsel" sh "$RUNNER_TEMP/install.sh" --no-modify-path
+          echo "$HOME/.hirsel/bin" >> "$GITHUB_PATH"
+
+      - name: Check, test and audit the Place
+        working-directory: example
+        run: |
+          hirsel check .
+          hirsel test
+          hirsel audit
+
+      - run: npm ci
+
+      - run: npm audit
+
+      - name: Generate the TypeScript SDK
+        run: npm run sdk -w signaldesk-web
+
+      - name: Build and test the adapter
+        run: |
+          npm run build -w @hirsel/react
+          npm test
+
+      - name: Type-check
+        run: npm run check
+
+      - name: Build the app
+        run: npm run build -w signaldesk-web
+
+      - name: Start the Place
+        working-directory: example
+        run: |
+          nohup hirsel run . -- --listen 127.0.0.1:7900 > "$RUNNER_TEMP/place.log" 2>&1 &
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:7900/hirsel/status
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: example/e2e
+
+      - name: End-to-end tests
+        run: npm run e2e
+
+      - name: Upload logs and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/place.log
+            example/e2e/test-results/
+          if-no-files-found: ignore
