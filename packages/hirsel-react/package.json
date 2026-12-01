@@ -28,6 +28,7 @@
 	},
 	"scripts": {
 		"build": "rm -rf dist && tsc -p tsconfig.build.json",
+		"prepare": "npm run build",
 		"check": "tsc --noEmit -p tsconfig.json",
 		"test": "vitest run"
 	},
