@@ -1,6 +1,7 @@
 node_modules/
 dist/
 example/web/src/sdk/
+example/web/src/notes/
 example/.data/*
 !example/.data/.gitkeep
 example/.hirsel/

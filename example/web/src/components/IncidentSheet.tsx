@@ -1,13 +1,14 @@
 // One incident, opened from the board or straight from `/incidents/<id>`. While it is open
 // this tab tells the room which incident it is looking at.
 import { Eye, Lock, Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useBoard } from '../desk/board';
 import { ago, SEVERITIES, severityHint, severityLabel, stamp, type Severity } from '../desk/model';
 import { report } from '../desk/notify';
 import { useNow } from '../desk/now';
 import { ConfirmRemove } from './ConfirmRemove';
 import { IncidentDialog } from './IncidentDialog';
+import { IncidentNotes } from './IncidentNotes';
 import { PeerAvatar } from './PeerAvatar';
 import { SeverityBadge } from './SeverityBadge';
 import { StatusMenu } from './StatusMenu';
@@ -153,6 +154,13 @@ export function IncidentSheet({ id, onClose }: { id: bigint; onClose: () => void
 									) : (
 										<p className="text-sm text-muted-foreground italic">No summary yet.</p>
 									)}
+								</section>
+
+								<section className="grid gap-2">
+									<h3 className="text-sm font-semibold">Notes</h3>
+									<Suspense fallback={<Skeleton className="h-8 w-full" />}>
+										<IncidentNotes id={incident.id} />
+									</Suspense>
 								</section>
 							</div>
 

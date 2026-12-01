@@ -159,6 +159,17 @@ test.describe.serial('SignalDesk on one Place', () => {
 		await expect(mina.getByTestId('feed-entry').first()).toContainText('Rosa Diaz edited');
 	});
 
+	test('notes held in a compute machine take steps, and the list re-reads after each', async () => {
+		const notes = rosa.getByTestId('incident-notes');
+		for (const text of ['Paged storage on-call', 'Rotated ledger-3 off the pool']) {
+			await notes.getByTestId('note-input').fill(text);
+			await notes.getByRole('button', { name: 'Add' }).click();
+		}
+		await expect(notes.getByTestId('note')).toHaveText(['Paged storage on-call', 'Rotated ledger-3 off the pool']);
+		await notes.getByRole('button', { name: 'Remove note 1' }).click();
+		await expect(notes.getByTestId('note')).toHaveText(['Rotated ledger-3 off the pool']);
+	});
+
 	test('a status move shows at once, and a refused transition rolls back with the reason', async () => {
 		await rosa.keyboard.press('Escape');
 		await expect(rosa).toHaveURL(/\/$/);

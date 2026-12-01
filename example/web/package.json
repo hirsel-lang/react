@@ -3,10 +3,11 @@
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#sdk/*": "./src/sdk/*"
+		"#sdk/*": "./src/sdk/*",
+		"#notes/*": "./src/notes/*"
 	},
 	"scripts": {
-		"sdk": "cd .. && hirsel sdk ts . --output web/src/sdk",
+		"sdk": "cd .. && hirsel sdk ts . --output web/src/sdk && cd ../notes && hirsel sdk ts . --target wasm32-unknown-unknown --output ../example/web/src/notes",
 		"dev": "vite",
 		"build": "vite build",
 		"check": "tsc --noEmit -p tsconfig.json"

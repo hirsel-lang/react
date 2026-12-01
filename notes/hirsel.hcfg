@@ -1,0 +1,10 @@
+pkg_v1.Package(
+    name: "hirsel.ai/signaldesk_notes",
+    version: "0.1.0",
+    min_hirsel: "0.4.4",
+    charge: ChargeV1,
+    sources: [("src/notes.hirsel", "notes")],
+    dependencies: [],
+    compute_exports: Some(["notes.open", "notes.apply", "notes.window", "notes.count"]),
+    compute_state: Some("notes.Notes"),
+)

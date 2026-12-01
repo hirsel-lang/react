@@ -40,13 +40,13 @@ jobs:
 
       - run: npm audit
 
-      - name: Generate the TypeScript SDK
-        run: npm run sdk -w signaldesk-web
-
       - name: Build and test the adapter
         run: |
           npm run build -w @hirsel/react
           npm test
+
+      - name: Generate the TypeScript SDKs (the Place and the notes compute machine)
+        run: npm run sdk -w signaldesk-web
 
       - name: Type-check
         run: npm run check

@@ -162,6 +162,12 @@ fn the_site_serves_files_and_falls_back_to_the_shell() -> Result[(), ()] {
         "text/javascript; charset=utf-8" {
         fail("a bundle file was served under the wrong name or type")
     }
+    let Some(module) = site.find(b"/assets/compute-Cn49MYHI.wasm") else {
+        fail("a compute module was not served")
+    }
+    if module.content_type != "application/wasm" {
+        fail("a compute module was served under a type WebAssembly will not stream")
+    }
     if let Some(_) = site.find(b"/_app/../hirsel.hcfg") {
         fail("a parent segment escaped the build directory")
     }

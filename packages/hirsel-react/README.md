@@ -2,7 +2,8 @@
 
 React 19 hooks for [Hirsel](https://hirsel.ai) Places. It wraps the TypeScript client that
 `hirsel sdk ts` generates for your Place, and turns its connection, subscriptions, calls, event
-feeds and rooms into hooks.
+feeds and rooms into hooks, and does the same for the stateful compute machines `hirsel sdk ts
+--target wasm32-unknown-unknown` generates.
 
 - Built on `useSyncExternalStore`. Snapshots are reference-stable: a component re-renders only
   when its data changes. Rows stay the SDK's frozen values, so `bigint` keys, `ReadonlyMap` and
@@ -117,6 +118,42 @@ room.send(message, to);
 `set` can be called before the room opens, for example from a child's effect, which runs before
 its parent's. The SDK updates one roster `Map` in place, and the adapter copies it on every
 change, so `useMemo([room.peers])` sees each change.
+
+## Compute machines: `useMachine` and `useView`
+
+A Wasm32 compute artifact that names a state type (`compute_state` in `hirsel.hcfg`) opens
+**machines**: one instance holding one state between calls. `hirsel sdk ts . --target
+wasm32-unknown-unknown --output src/compute` generates the typed binding. The hooks share one
+machine per key and re-render its readers each time a step returns.
+
+```tsx
+import { load } from './compute/index.js';
+const compute = await load(await fetch(computeUrl));       // compile once, outside React
+
+const limits = { bytes: 1n << 20n, steps: 1_000_000n };
+const doc = useMachine(`notes:${id}`, () => compute.open.notes.open(lines, limits));
+const win = useView(doc, (m) => m.view.notes.window(from, 20n, limits), [from]);
+doc.step((m) => m.step.notes.apply({ tag: 'Remove', value: 3n }, limits));   // re-renders every useView
+```
+
+`useMachine(key, open)` returns a snapshot that is a new object whenever the machine changes:
+
+| `tag` | Meaning |
+| --- | --- |
+| `Opening` | Before the first commit. The machine opens when the component subscribes, never during render. |
+| `Open` | `machine` holds its state. `version` starts at 1 and counts returned steps. |
+| `Unopened` | The open made no machine. `failure` is its `Failed`, `Refused` or `Stopped` outcome, or the open's own `{tag: 'Error'}` value. |
+| `Retired` | A step failed, or a run stop or engine fault ended a call. `failure` is what that step returned or threw. |
+
+- `snapshot.step(m => …)` is the only way to change the state. It runs the generated step and
+  bumps the version when it returns, whatever the outcome; on any tag but `Open` it throws.
+- `useView(snapshot, read, deps)` runs `read` again when the version or a `deps` value changes.
+  It returns `undefined` unless the machine is `Open`, so a retired machine never shows a stale
+  view. Check `snapshot.tag` to say why.
+- Machines are shared by key like `useLive` subscriptions. The first `open` for a key runs; the
+  machine closes (`machine.close()`) 80 ms after its last user unmounts, so StrictMode's double
+  mount, or a remount inside that window, keeps the same state.
+- A machine is synchronous. Hosting one in a worker is the app's choice and needs nothing here.
 
 ## License
 
