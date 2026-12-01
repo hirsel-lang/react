@@ -1,0 +1,50 @@
+{
+	"name": "@hirsel/react",
+	"version": "0.1.0",
+	"description": "React 19 hooks for Hirsel Places: connection status, shared live subscriptions, optimistic calls, event feeds and room presence.",
+	"license": "MIT",
+	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hirsel-lang/react.git",
+		"directory": "packages/hirsel-react"
+	},
+	"keywords": [
+		"hirsel",
+		"react",
+		"hooks",
+		"realtime"
+	],
+	"sideEffects": false,
+	"files": [
+		"dist"
+	],
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"scripts": {
+		"build": "rm -rf dist && tsc -p tsconfig.build.json",
+		"check": "tsc --noEmit -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"peerDependencies": {
+		"react": "^19.0.0"
+	},
+	"devDependencies": {
+		"@testing-library/dom": "10.4.2",
+		"@testing-library/react": "16.3.3",
+		"@types/react": "19.3.3",
+		"@types/react-dom": "19.3.0",
+		"@vitejs/plugin-react": "6.3.0",
+		"happy-dom": "21.0.4",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
+		"typescript": "6.0.3",
+		"vite": "8.3.8",
+		"vitest": "4.1.12"
+	}
+}

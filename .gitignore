@@ -1,0 +1,13 @@
+node_modules/
+dist/
+example/web/src/sdk/
+example/.data/*
+!example/.data/.gitkeep
+example/.hirsel/
+example/.hirsel-core/
+example/.hirsel-dev/
+test-results/
+playwright-report/
+*.log
+*.tsbuildinfo
+.DS_Store

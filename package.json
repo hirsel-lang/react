@@ -1,0 +1,16 @@
+{
+	"name": "hirsel-react-workspace",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"packages/hirsel-react",
+		"example/web",
+		"example/e2e"
+	],
+	"scripts": {
+		"build": "npm run build -w @hirsel/react && npm run build -w signaldesk-web",
+		"check": "npm run check -w @hirsel/react && npm run check -w signaldesk-web && npm run check -w signaldesk-e2e",
+		"test": "npm test -w @hirsel/react",
+		"e2e": "npm test -w signaldesk-e2e"
+	}
+}
