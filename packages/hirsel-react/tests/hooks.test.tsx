@@ -6,7 +6,8 @@ import { useEventFeed } from '../src/events.js';
 import { shallowEqual, useLive } from '../src/live.js';
 import { Place, PlaceProvider } from '../src/place.js';
 import { usePresence } from '../src/presence.js';
-import type { EventHandlersLike, LiveRoomLike, Outcome, Result, RoomHandlersLike, RoomPeer } from '../src/types.js';
+import type { LiveRoomLike, Outcome, Result, RoomHandlersLike, RoomPeer, SignalsLike } from '../src/types.js';
+import { database, offlineClient } from './fake-client.js';
 
 const GRACE = 80;
 
@@ -17,25 +18,35 @@ function fakeBoard() {
 		{ id: 'a', n: 1 },
 		{ id: 'b', n: 1 }
 	];
-	let changed = () => {};
 	const sub = {
+		id: 3,
 		unsubscribe: () => void (log.closed += 1),
 		current: () => true,
 		rows: () => ({ tag: 'Ready' as const, value: rows }),
 		bump: (id: string) => {
 			rows = rows.map((row) => (row.id === id ? { ...row, n: row.n + 1 } : row));
-			changed();
+			changes.get(3)?.();
 		}
 	};
-	const open = (next: () => void) => {
+	const open = () => {
 		log.opened += 1;
-		changed = next;
 		return sub;
 	};
 	return { log, open, sub };
 }
 
-let place: Place<never, never>;
+// The Place's view: each tracked handle's change goes to the hook that tracks it.
+const changes = new Map<number, () => void>();
+const view: SignalsLike = {
+	track: (sub, receive) => {
+		changes.set(sub.id, () => receive(sub, undefined));
+		return sub;
+	},
+	close: () => {}
+};
+
+let client: ReturnType<typeof offlineClient>;
+let place: Place<typeof client, typeof client>;
 
 function wrap(node: ReactNode, strict = true) {
 	const tree = <PlaceProvider place={place}>{node}</PlaceProvider>;
@@ -44,7 +55,9 @@ function wrap(node: ReactNode, strict = true) {
 
 beforeEach(() => {
 	vi.useFakeTimers();
-	place = new Place(20, GRACE);
+	client = offlineClient(database(new Map(), 'hooks'));
+	place = new Place(GRACE);
+	place.attach(client, client, view);
 });
 
 afterEach(() => {
@@ -118,12 +131,10 @@ describe('useLive', () => {
 
 describe('useEventFeed', () => {
 	it('keeps one feed under StrictMode and marks one gap per reconnect', () => {
-		let handlers: Required<EventHandlersLike<string>> | undefined;
 		let opened = 0;
-		const open = (h: Required<EventHandlersLike<string>>) => {
+		const open = () => {
 			opened += 1;
-			handlers = h;
-			return { unsubscribe: () => {}, current: () => true };
+			return { id: 5, unsubscribe: () => {}, current: () => true };
 		};
 		let kinds: string[] = [];
 		function Feed() {
@@ -134,9 +145,9 @@ describe('useEventFeed', () => {
 		render(wrap(<Feed />));
 		expect(opened).toBe(1);
 		act(() => {
-			handlers?.onEvent(undefined, { version: 1n, order: 0, payload: 'one' });
-			handlers?.onGap(undefined, { after: 1n });
-			handlers?.onEvent(undefined, { version: 4n, order: 0, payload: 'four' });
+			client.emit({ tag: 'Batch', events: [{ handle: 5, occurrence: { version: 1n, order: 0, payload: 'one' } }], fates: [] });
+			client.emit({ tag: 'Gap', after: 1n, events: [5], fates: [] });
+			client.emit({ tag: 'Batch', events: [{ handle: 5, occurrence: { version: 4n, order: 0, payload: 'four' } }], fates: [] });
 		});
 		expect(kinds).toEqual(['event', 'gap', 'event']);
 	});
@@ -150,6 +161,7 @@ describe('usePresence', () => {
 		const open = (_handlers: RoomHandlersLike<string, never>): LiveRoomLike<string, never> => {
 			opened += 1;
 			return {
+				id: 6,
 				self: undefined,
 				peers: () => new Map(),
 				set: (state) => void sets.push(state),
@@ -184,6 +196,7 @@ describe('usePresence', () => {
 		const open = (next: RoomHandlersLike<string, never>): LiveRoomLike<string, never> => {
 			handlers = next;
 			return {
+				id: 6,
 				self: undefined,
 				peers: () => roster,
 				set: () => {},
@@ -210,11 +223,10 @@ describe('usePresence', () => {
 });
 
 describe('useAction', () => {
-	type Call = (args: number, options?: { optimistic?: () => void }) => Promise<Outcome<Result<number, string>>>;
+	type Call = (args: number) => Promise<Outcome<Result<number, string>>>;
 
-	it('passes the optimistic recipe through and settles a refusal, a value and a throw', async () => {
+	it('settles a refusal, a value and a throw', async () => {
 		vi.useRealTimers();
-		const recipe = () => {};
 		const call = vi.fn<Call>(async (args) => {
 			if (args === 1) throw new Error('Connecting');
 			return { tag: 'Returned', value: args > 0 ? { tag: 'Ok', value: args } : { tag: 'Error', value: 'Forbidden' } };
@@ -227,9 +239,8 @@ describe('useAction', () => {
 		render(wrap(<Button />));
 		let settled;
 		await act(async () => {
-			settled = await action!.run(0, { optimistic: recipe });
+			settled = await action!.run(0);
 		});
-		expect(call).toHaveBeenLastCalledWith(0, { optimistic: recipe });
 		expect(settled).toEqual({ ok: false, refusal: 'Forbidden' });
 		expect(action!.last).toEqual({ ok: false, refusal: 'Forbidden' });
 		await act(async () => {

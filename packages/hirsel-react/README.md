@@ -24,15 +24,17 @@ hirsel sdk ts . --output src/sdk     # in your Hirsel package
 ```tsx
 import { openPlace, PlaceProvider, usePlace, usePlaceStatus } from '@hirsel/react';
 import { Client } from './sdk/client.js';
-import { bind, identity, kind, want } from './sdk/entries.js';
+import { BrowserStorage } from './sdk/durable-browser.js';
+import { bind, identity, kind, stub, want } from './sdk/entries.js';
 import { Frame } from './sdk/frame.js';
-import { MemoryStorage } from './sdk/memory.js';
+import { signals } from './sdk/signals.js';
 
 const place = await openPlace({
   open: (hooks) =>
-    Client.open({ ...hooks, frame: Frame, wants: want, kinds: kind, identity,
-      storage: new MemoryStorage(), credential: async () => token }),
-  bind
+    Client.open({ ...hooks, frame: Frame, wants: want, kinds: kind, stubs: stub, identity,
+      storage: new BrowserStorage(hooks.database), credential: async () => token }),
+  bind,
+  signals: (client, api) => signals(client, { previews })
 });
 
 root.render(<PlaceProvider place={place}><App /></PlaceProvider>);
@@ -44,59 +46,88 @@ await place.close();                           // on sign-out
 ```
 
 `openPlace` connects to `/hirsel` on the page's own origin (`ws:` from `http:`, `wss:` from
-`https:`); pass `url` to point elsewhere. It resolves once the session is **Ready**, because the
-generated client refuses calls before then. If the Place refuses the session (for example, an
-expired token), it rejects with the client's `ClientError`.
+`https:`); pass `url` to point elsewhere. It resolves once the client's local state is loaded
+(`whenOpen()`): the stored queue, images and stream records. It never waits for the network, so an
+offline page renders its restored images and takes transact calls, which are stored and sent once
+the Place answers. It rejects with the client's `ClientError` if storage cannot be loaded.
+
+`hooks.database` names one storage database per Place URL, so two Places on one page never share
+a queue or an image. Each `PlaceProvider` gives its subtree its own Place.
 
 ## Live queries: `useLive`
 
 ```tsx
-const open = (changed, ended) =>
-  api.subscribeDecoded.incidents.board(undefined, () => changed(), ended);
+const open = () => api.subscribeDecoded.incidents.board(undefined);
 
 const rows = useLive('board', open, (sub) => readyOr(sub.rows('incidents'), []));
 const live = useLive('board', open);   // { handle, version, ended }
 ```
 
-With a selector, the hook returns what the selector picks and re-renders only when that value
-changes. The default comparison is `Object.is`; pass `shallowEqual` for selectors that build a
-new array. Without a selector, it returns the snapshot: `handle` (the open subscription, for
-optimistic drafts), `version` (bumped on each change) and `ended` (why the Place ended it).
+Every `useLive` tracks its subscription through the Place's `signals` view, so registered
+previews show in it from the calling tick. With a selector, the hook returns what the selector
+picks and re-renders only when that value changes. The default comparison is `Object.is`; pass
+`shallowEqual` for selectors that build a new array. Without a selector, it returns the snapshot:
+`handle` (the open subscription), `version` (bumped on each change) and `ended` (why the Place
+ended it). A restored image reads as `Ready` with `current()` false until the Place repairs it.
 
 The first `open` mounted for a key is the one that runs; later closures with the same key join
 that subscription.
 
-## Calls and optimistic updates: `useAction`
+## Previews
+
+Register one synchronous preview per transact entry, keyed by its stub path, in the `signals` view
+you hand `openPlace`:
+
+```ts
+const previews = {
+  'incidents.triage': (args, projection, live) => {
+    const board = live(api.subscribeDecoded.incidents.board(undefined));
+    const entry = projection.get(board, 'incidents', args.id);
+    if (entry) projection.put(board, 'incidents', args.id, { ...entry, status: args.status });
+  }
+};
+```
+
+The SDK projects every unsettled intent of a registered entry, including one restored after a
+reload, and reconciles to the Place's rows when its Fate arrives. A refusal drops the preview with
+no adapter code. There is no projection per call.
+
+## Calls: `useAction`
 
 ```tsx
 const triage = useAction(api.call.incidents.triage);
 
-const result = await triage.run({ ids: [id], change }, {
-  optimistic: (draft) => {
-    const entry = handle && draft.get(handle, 'incidents', id);
-    if (entry?.value.tag === 'Some') {
-      draft.put(handle, 'incidents', id, { ...entry, value: { tag: 'Some', value: { ...entry.value.value, status } } });
-    }
-  }
-});
+const result = await triage.run({ id, status });
 if (result.ok) result.value;             // the entry's Ok type
 else if (result.refusal) result.refusal; // the entry's typed Error, e.g. Invalid(Field, text)
-else result.failure;                     // no result: refused session, fault, or unknown fate
+else if (result.unknown) result.unknown; // 'InDoubt' | 'LocallyUnknown': it may or may not have applied
+else result.failure;                     // no result: refused session, fault, or abandoned
 
 triage.busy;  // in flight
 triage.last;  // the last settled result
 ```
 
-The SDK applies an optimistic recipe to every open subscription at once. When the outcome
-arrives, it reconciles to the Place's rows. A refusal rolls the preview back with no adapter
-code. `run` is stable across renders. `settle(outcome)` flattens an `Outcome<Result<T, E>>` the
-same way when you call the SDK directly.
+`run` is stable across renders. `settle(outcome)` flattens an `Outcome<Result<T, E>>` the same
+way when you call the SDK directly.
+
+## Outbox: `useOutbox`
+
+```tsx
+const box = useOutbox();
+
+box.pending;            // unsettled intents in submission order, each with its phase
+box.failed;             // retained failures with their outcome, until acknowledged
+box.unknown;            // retained LocallyUnknown intents: they may or may not have applied
+await box.acknowledge(intent);   // deletes a retained intent from storage
+```
+
+Each intent carries `intent` (its id), `queue`, `order`, and `entry` and `args` as the generated
+bindings decode them. Pass a Place to read one other than the provided one.
 
 ## Event feeds: `useEventFeed`
 
 ```tsx
-const feed = useEventFeed('activity', (handlers) =>
-  api.subscribeDecoded.activity.stream({ tag: 'All' }, handlers), 60);
+const feed = useEventFeed('activity', () => api.subscribeDecoded.activity.stream({ tag: 'All' }), 60);
 
 feed.entries; // newest first: { kind: 'event', key, version, order, payload } | { kind: 'gap', key, after }
 ```

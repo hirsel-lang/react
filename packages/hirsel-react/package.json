@@ -1,7 +1,7 @@
 {
 	"name": "@hirsel/react",
 	"version": "0.1.0",
-	"description": "React 19 hooks for Hirsel Places: connection status, shared live subscriptions, optimistic calls, event feeds and room presence.",
+	"description": "React 19 hooks for Hirsel Places: connection status, shared live subscriptions, calls, an outbox, event feeds and room presence.",
 	"license": "MIT",
 	"type": "module",
 	"repository": {

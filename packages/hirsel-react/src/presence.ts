@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { Opener, Resource } from './cache.js';
-import { usePlace } from './place.js';
+import { usePlace, type ClientLike, type Place } from './place.js';
 import type { LiveRoomLike, RoomHandlersLike, RoomPeer, SubscriptionEnd } from './types.js';
 
 export interface RoomSnapshot<S> {
@@ -27,15 +27,20 @@ interface RoomResource<S, M> extends Resource<RoomSnapshot<S>> {
 const EMPTY: RoomSnapshot<never> = Object.freeze({ peers: new Map(), self: undefined, ended: undefined });
 
 function opener<S, M>(
+	place: Place<ClientLike, unknown>,
 	open: OpenRoom<S, M>,
 	remembered: S | undefined,
 	onMessage: ((from: number, message: M, direct: boolean) => void) | undefined
 ): Opener<RoomSnapshot<S>> {
 	return (notify) => {
+		let stop = () => {};
 		const resource = {
 			snapshot: EMPTY as RoomSnapshot<S>,
 			room: undefined as unknown as LiveRoomLike<S, M>,
-			close: () => resource.room.leave()
+			close: () => {
+				stop();
+				resource.room.leave();
+			}
 		} satisfies RoomResource<S, M>;
 		const update = (next: Partial<RoomSnapshot<S>>) => {
 			resource.snapshot = Object.freeze({ ...resource.snapshot, ...next });
@@ -46,10 +51,10 @@ function opener<S, M>(
 		const room = open({
 			onPeers: (peers) => update({ peers: new Map(peers) }),
 			onSeat: (self) => update({ self }),
-			onMessage,
-			onEnd: (reason) => update({ ended: reason })
+			onMessage
 		});
 		resource.room = room;
+		stop = place.route(room.id, { ended: (reason) => update({ ended: reason }) });
 		resource.snapshot = Object.freeze({ ...resource.snapshot, peers: new Map(room.peers()), self: room.self });
 		if (remembered !== undefined) room.set(remembered);
 		return resource;
@@ -67,12 +72,13 @@ export function usePresence<S, M = never>(
 	open: OpenRoom<S, M>,
 	onMessage?: (from: number, message: M, direct: boolean) => void
 ): PresenceState<S, M> {
-	const cache = usePlace().cache;
+	const place = usePlace();
+	const cache = place.cache;
 	const id = `room:${key}`;
 	const subscribe = useCallback(
-		(listener: () => void) => cache.subscribe(id, opener(open, cache.recall<S>(id), onMessage), listener),
+		(listener: () => void) => cache.subscribe(id, opener(place, open, cache.recall<S>(id), onMessage), listener),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[cache, id]
+		[place, id]
 	);
 	const read = () => cache.snapshot<RoomSnapshot<S>>(id) ?? (EMPTY as RoomSnapshot<S>);
 	const snapshot = useSyncExternalStore(subscribe, read, read);

@@ -168,7 +168,8 @@ pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Res
     let exp = host.wall_ms(issuer.clock) / 1000u64 + TOKEN_LIFE_S
     let signer = std.jwt.signer_with_kid(std.jwt.signer(Hs256, issuer.random, secret.share(
         issuer.key)), string.from(KID))
-    let Ok(token) = std.jwt.sign_jwt(signer, claims(subject, exp)) else {
+    let mut token = string.new()
+    let Ok(_) = std.jwt.sign_jwt(signer, mut token, claims(subject, exp)) else {
         return Ok(Error(Unavailable))
     }
     Ok(Ok(Session(token: take token, operator: take trimmed, role: role, expires_at_ms: exp *
@@ -200,12 +201,12 @@ pub fn place_keys(random: Random) -> Keys {
     Keys(sign: take sign, verify: take verify)
 }
 
-pub fn verifier(key: Secret, net: Net, clock: Clock, random: Random, tasks: Tasks) ->
+pub fn verifier(key: Secret, clock: Clock, random: Random, tasks: Tasks) ->
     jwtbind.Verifier waits {
     let mut issuer = jwtbind.issuer_defaults(string.from(ISS), string.from(AUD), SIGNED,
         std.jwt.allow(Hs256))
     issuer.max_life_s = TOKEN_LIFE_S
     let mut macs: List[jwtbind.MacKey] = list.new()
     list.push(mut macs, jwtbind.MacKey(kid: string.from(KID), key: secret.share(key)))
-    result.unwrap(jwtbind.verifier(take issuer, Mac(take macs), net, System, clock, random, tasks))
+    result.unwrap(jwtbind.verifier(take issuer, Mac(take macs), System, clock, random, tasks))
 }

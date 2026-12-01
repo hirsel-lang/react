@@ -1,6 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { Opener } from './cache.js';
-import { usePlace } from './place.js';
+import { usePlace, type ClientLike, type Place } from './place.js';
 import type { Access, SubscriptionEnd, SubscriptionLike } from './types.js';
 
 /** What `useLive` sees of a subscription. A new object only when the subscription changes. */
@@ -13,27 +13,30 @@ export interface LiveSnapshot<S> {
 	readonly ended: SubscriptionEnd | undefined;
 }
 
-/** Opens one SDK subscription: `(changed, ended) => api.subscribeDecoded.x.y(args, () => changed(), ended)`. */
-export type OpenLive<S> = (changed: () => void, ended: (reason: SubscriptionEnd) => void) => S;
+/** Opens one SDK subscription: `() => api.subscribeDecoded.x.y(args)`. */
+export type OpenLive<S> = () => S;
 
 const CLOSED: LiveSnapshot<never> = Object.freeze({ handle: undefined, version: 0, ended: undefined });
 
-function opener<S extends SubscriptionLike>(open: OpenLive<S>): Opener<LiveSnapshot<S>> {
+function opener<S extends SubscriptionLike>(place: Place<ClientLike, unknown>, open: OpenLive<S>): Opener<LiveSnapshot<S>> {
 	return (notify) => {
 		let sub: S | undefined;
+		let stop = () => {};
 		const resource = {
 			snapshot: CLOSED as LiveSnapshot<S>,
-			close: () => sub?.unsubscribe()
+			close: () => {
+				stop();
+				sub?.unsubscribe();
+			}
 		};
 		const bump = (ended: SubscriptionEnd | undefined) => {
-			if (!sub) return; // a change delivered while `open` runs is in the first snapshot
+			if (!sub) return; // a change delivered while tracking starts is in the first snapshot
 			resource.snapshot = Object.freeze({ handle: sub, version: resource.snapshot.version + 1, ended });
 			notify();
 		};
-		sub = open(
-			() => bump(resource.snapshot.ended),
-			(reason) => bump(reason)
-		);
+		// Tracked through the Place's view, so registered previews show in it.
+		sub = place.view.track(open(), () => bump(resource.snapshot.ended)) as S;
+		stop = place.route(sub.id, { ended: (reason) => bump(reason) });
 		resource.snapshot = Object.freeze({ handle: sub, version: 1, ended: undefined });
 		return resource;
 	};
@@ -62,11 +65,15 @@ export function useLive<S extends SubscriptionLike, T>(
 	select?: (sub: S) => T,
 	isEqual: (a: T, b: T) => boolean = Object.is
 ): LiveSnapshot<S> | T | undefined {
-	const cache = usePlace().cache;
+	const place = usePlace();
+	const cache = place.cache;
 	const id = `live:${key}`;
 	// `open` is read once per key by design: a fresh closure each render must not resubscribe.
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	const subscribe = useCallback((listener: () => void) => cache.subscribe(id, opener(open), listener), [cache, id]);
+	const subscribe = useCallback(
+		(listener: () => void) => cache.subscribe(id, opener(place, open), listener),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[place, id]
+	);
 	const memo = useRef<{ snap: LiveSnapshot<S>; select: (sub: S) => T; value: T | undefined } | null>(null);
 
 	const read = (): LiveSnapshot<S> | T | undefined => {

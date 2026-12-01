@@ -1,15 +1,31 @@
 export {
 	openPlace,
 	socketUrl,
+	databaseName,
 	Place,
 	PlaceProvider,
 	usePlace,
 	usePlaceStatus,
-	usePlaceDiagnostics,
+	useOutbox,
 	type ClientLike,
 	type OpenHooks,
-	type PlaceSpec
+	type OutboxState,
+	type PlaceSpec,
+	type Route
 } from './place.js';
+export {
+	readOutbox,
+	OutboxStore,
+	type FailedIntent,
+	type IntentPhaseLike,
+	type OutboxClient,
+	type OutboxIntent,
+	type OutboxSnapshot,
+	type PendingIntent,
+	type RetainedOutcome,
+	type RetainedRunner,
+	type StoredIntentLike
+} from './outbox.js';
 export { SharedCache, type Opener, type Resource } from './cache.js';
 export { useLive, readyOr, shallowEqual, type LiveSnapshot, type OpenLive } from './live.js';
 export {

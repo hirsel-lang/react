@@ -10,22 +10,26 @@ export type Outcome<R> =
 	| { tag: 'Returned'; value: R }
 	| { tag: 'Failed'; value: { tag: string } }
 	| { tag: 'Refused'; value: { tag: string } }
-	| { tag: 'Abandoned' | 'InDoubt' | 'LocallyUnknown' | 'RequestMismatch' };
+	| { tag: 'Abandoned' | 'InDoubt' | 'LocallyUnknown' };
 
-/** The client states `Client.open` reports through `onState`. */
+/** The client states `client.state` holds and `client.observeState` reports. */
 export type ConnectionState =
 	| 'Connecting'
 	| 'Ready'
 	| 'Backoff'
 	| 'ConnectDenied'
+	| 'BindingRevoked'
 	| 'Incompatible'
 	| 'Unbound'
 	| 'CredentialNeeded'
 	| 'Fenced'
 	| 'StorageUnavailable'
+	| 'SubjectTooLong'
 	| 'Closed';
 
 export interface SubscriptionLike {
+	/** The handle publications name it by. */
+	readonly id: number;
 	unsubscribe(): void;
 	current(): boolean;
 }
@@ -43,10 +47,31 @@ export interface EventGap {
 	readonly after: bigint | undefined;
 }
 
-export interface EventHandlersLike<P> {
-	onEvent?: (sub: unknown, event: Occurrence<P>) => void;
-	onGap?: (sub: unknown, gap: EventGap) => void;
-	onEnd?: (reason: SubscriptionEnd) => void;
+/** A unit of `client.observe`, as far as the adapter reads it. */
+export type PublicationLike =
+	| {
+			readonly tag: 'Batch';
+			readonly events: readonly { readonly handle: number; readonly occurrence: Occurrence<unknown> }[];
+			readonly fates: readonly unknown[];
+	  }
+	| {
+			readonly tag: 'Gap';
+			readonly after?: bigint;
+			readonly scopeChanged?: true;
+			readonly events: readonly number[];
+			readonly fates: readonly unknown[];
+	  }
+	| { readonly tag: 'Ended'; readonly handle?: number; readonly reason: SubscriptionEnd | string; readonly fates: readonly unknown[] }
+	| { readonly tag: 'Room' };
+
+/** What the adapter needs from the SDK's `signals(client, {previews})` view. */
+export interface SignalsLike {
+	/**
+	 * Tracks `sub`, calling `receive` on every change, the registered previews' included, and
+	 * returns the handle to read it through.
+	 */
+	track(sub: SubscriptionLike, receive: (signal: SubscriptionLike, change: unknown) => void): SubscriptionLike;
+	close(): void;
 }
 
 export interface CallerLike {
@@ -63,8 +88,6 @@ export interface RoomHandlersLike<S, M> {
 	onPeers?: (peers: ReadonlyMap<number, RoomPeer<S>>, change: unknown) => void;
 	onSeat?: (self: number | undefined, previous: number | undefined) => void;
 	onMessage?: (from: number, message: M, direct: boolean) => void;
-	onFull?: () => void;
-	onEnd?: (reason: SubscriptionEnd) => void;
 }
 
 export interface LiveRoomLike<S, M> extends SubscriptionLike {

@@ -2,12 +2,15 @@ import type { Outcome, Result } from './types.js';
 
 /**
  * A call's result for UI code. `refusal` is the entry's own typed `Error`; `failure` names a
- * call that produced no result (the Place refused it, it faulted, or its fate is unknown).
+ * call the Place answered without a result (it refused, faulted or abandoned it). `unknown`
+ * is a call whose outcome cannot be learned: it may or may not have applied, so it is neither
+ * a success nor a failure.
  */
 export type Settled<T, E> =
 	| { ok: true; value: T }
-	| { ok: false; refusal: E; failure?: undefined }
-	| { ok: false; refusal?: undefined; failure: string };
+	| { ok: false; refusal: E; failure?: undefined; unknown?: undefined }
+	| { ok: false; refusal?: undefined; failure: string; unknown?: undefined }
+	| { ok: false; refusal?: undefined; failure?: undefined; unknown: 'InDoubt' | 'LocallyUnknown' };
 
 type Returned<O> = O extends { tag: 'Returned'; value: infer R } ? R : never;
 /** The `Ok` value of a call's outcome type. */
@@ -29,7 +32,10 @@ export function settle<O extends Outcome<Result<unknown, unknown>>>(outcome: O):
 			return { ok: false, failure: `Failed: ${flat.value.tag}` };
 		case 'Refused':
 			return { ok: false, failure: `Refused: ${flat.value.tag}` };
-		default:
-			return { ok: false, failure: flat.tag };
+		case 'InDoubt':
+		case 'LocallyUnknown':
+			return { ok: false, unknown: flat.tag };
+		case 'Abandoned':
+			return { ok: false, failure: 'Abandoned' };
 	}
 }

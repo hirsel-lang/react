@@ -65,7 +65,8 @@ class Desk {
 		try {
 			const result = settle(await guest.api.call.auth.sign_in({ operator, role: { tag: role }, passcode }));
 			if (!result.ok) {
-				return result.refusal ? signInErrorText[result.refusal.tag] : `Sign-in failed (${result.failure}).`;
+				if (result.refusal) return signInErrorText[result.refusal.tag];
+				return `Sign-in failed (${result.unknown ?? result.failure}).`;
 			}
 			const signed = result.value;
 			const session: Session = {

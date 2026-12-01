@@ -2,7 +2,6 @@
 // presence room and every write, all over the operator's own Place connection.
 import { readyOr, useAction, useEventFeed, useLive, usePlace, usePresence } from '@hirsel/react';
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
-import type { Draft as Preview } from '#sdk/client.js';
 import type { Api, DeskPlace } from './place';
 import {
 	whoIs,
@@ -53,21 +52,17 @@ function selectIncidents(sub: BoardSub): readonly Incident[] | undefined {
 	return all.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
-const handleOf = (sub: BoardSub) => sub;
 
 function useBoardState(role: Role) {
 	const place = usePlace<DeskPlace['client'], Api>();
 	const api = place.api;
 
-	const open = (changed: () => void, ended: Parameters<Api['subscribeDecoded']['incidents']['board']>[2]) =>
-		api.subscribeDecoded.incidents.board(undefined, () => changed(), ended);
+	const open = () => api.subscribeDecoded.incidents.board(undefined);
 	const incidents = useLive('board', open, selectIncidents);
-	// The handle never changes while the subscription is open, so this never re-renders.
-	const handle = useLive('board', open, handleOf);
 
 	const feed = useEventFeed<Activity>(
 		'activity',
-		(handlers) => api.subscribeDecoded.activity.stream({ tag: role === 'Admin' ? 'All' : 'Public' }, handlers),
+		() => api.subscribeDecoded.activity.stream({ tag: role === 'Admin' ? 'All' : 'Public' }),
 		60
 	);
 	const room = usePresence<PresenceState, Nudge>('desk', (handlers) => api.room.desk.presence(undefined, handlers));
@@ -88,49 +83,11 @@ function useBoardState(role: Role) {
 	const remove = useAction(api.call.incidents.remove);
 	const seed = useAction(api.call.incidents.seed);
 
-	/**
-	 * An optimistic recipe: shows `update` applied to each listed row at once. The SDK drops
-	 * the preview when the Place answers, so a refusal restores the Place's own rows.
-	 */
-	const preview = useCallback(
-		(ids: readonly bigint[], update: (row: IncidentRow) => IncidentRow | null) => (draft: Preview) => {
-			if (!handle) return;
-			// An incident lives in exactly one of the two slots; each is spelled out so the
-			// generated row type for that slot checks the write.
-			for (const id of ids) {
-				const shown = draft.get(handle, 'incidents', id);
-				if (shown?.value.tag === 'Some') {
-					const next = update(shown.value.value);
-					if (next === null) draft.delete(handle, 'incidents', id);
-					else draft.put(handle, 'incidents', id, { ...shown, value: { tag: 'Some', value: next } });
-				}
-				const hidden = draft.get(handle, 'restricted', id);
-				if (hidden?.value.tag === 'Some') {
-					const next = update(hidden.value.value);
-					if (next === null) draft.delete(handle, 'restricted', id);
-					else draft.put(handle, 'restricted', id, { ...hidden, value: { tag: 'Some', value: next } });
-				}
-			}
-		},
-		[handle]
-	);
-
+	// A triage or removal shows on the board at once through the previews in `previews.ts`.
 	const runTriage = triage.run;
 	const change = useCallback(
-		(ids: readonly bigint[], change: Change) => {
-			const update = (row: IncidentRow): IncidentRow => {
-				switch (change.tag) {
-					case 'MoveTo':
-						return { ...row, status: change.value };
-					case 'Rate':
-						return { ...row, severity: change.value };
-					case 'AssignTo':
-						return { ...row, assignee: change.value };
-				}
-			};
-			return runTriage({ ids: [...ids], change }, { optimistic: preview(ids, update) });
-		},
-		[runTriage, preview]
+		(ids: readonly bigint[], change: Change) => runTriage({ ids: [...ids], change }),
+		[runTriage]
 	);
 
 	const runRemove = remove.run;
@@ -145,11 +102,11 @@ function useBoardState(role: Role) {
 			move: (ids: readonly bigint[], status: Status['tag']) => change(ids, { tag: 'MoveTo', value: { tag: status } }),
 			rate: (ids: readonly bigint[], severity: Severity['tag']) => change(ids, { tag: 'Rate', value: { tag: severity } }),
 			assign: (ids: readonly bigint[], who: string) => change(ids, { tag: 'AssignTo', value: who }),
-			discard: (ids: readonly bigint[]) => runRemove({ ids: [...ids] }, { optimistic: preview(ids, () => null) }),
+			discard: (ids: readonly bigint[]) => runRemove({ ids: [...ids] }),
 			open: (draft: Draft) => runCreate(draft),
 			save: (args: EditArgs) => runEdit(args)
 		}),
-		[setRoom, change, runRemove, runCreate, runEdit, preview]
+		[setRoom, change, runRemove, runCreate, runEdit]
 	);
 
 	return {

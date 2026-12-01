@@ -7,9 +7,9 @@ type OutcomeOf<F extends Call> = Awaited<ReturnType<F>>;
 
 export interface ActionState<F extends Call> {
 	/**
-	 * Runs the call and settles it. Pass the SDK's `optimistic` recipe in the options for an
-	 * instant preview: the SDK applies it to every open subscription and reconciles to the
-	 * Place's rows when the outcome arrives, so a refusal rolls the preview back by itself.
+	 * Runs the call and settles it. A preview registered for the entry in the Place's `signals`
+	 * view shows in every `useLive` from the calling tick and reconciles to the Place's rows when
+	 * the outcome arrives, so a refusal drops the preview by itself.
 	 */
 	run(...args: Parameters<F>): Promise<SettledOf<OutcomeOf<F>>>;
 	/** Whether a run is in flight. */

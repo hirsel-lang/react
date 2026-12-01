@@ -3,11 +3,12 @@
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#sdk/*": "./src/sdk/*",
-		"#notes/*": "./src/notes/*"
+		"#sdk/*": "./src/hirsel/desk/*",
+		"#client/*": "./src/hirsel/client/*",
+		"#notes/*": "./src/hirsel/notes/*"
 	},
 	"scripts": {
-		"sdk": "cd .. && hirsel sdk ts . --output web/src/sdk && cd ../notes && hirsel sdk ts . --target wasm32-unknown-unknown --output ../example/web/src/notes",
+		"sdk": "cd .. && hirsel sdk ts . --output web/src/hirsel/desk && cd ../notes && hirsel sdk ts . --target wasm32-unknown-unknown --output ../example/web/src/hirsel/notes",
 		"dev": "vite",
 		"build": "vite build",
 		"check": "tsc --noEmit -p tsconfig.json"

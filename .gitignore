@@ -1,11 +1,11 @@
 node_modules/
 dist/
-example/web/src/sdk/
-example/web/src/notes/
+example/web/src/hirsel/
 example/.data/*
 !example/.data/.gitkeep
 example/.hirsel/
 example/.hirsel-core/
+notes/.hirsel-core/
 example/.hirsel-dev/
 test-results/
 playwright-report/

@@ -1,4 +1,5 @@
 // Types derived from the generated bindings, plus the words the UI uses for them.
+import type { Payload6 } from '#sdk/codec.js';
 import type { Api } from './place';
 
 type Calls = Api['call'];
@@ -25,8 +26,8 @@ export type Slot = keyof BoardSlots;
 export type BoardRow = BoardSlots['incidents'];
 export type IncidentRow = Extract<BoardRow['value'], { tag: 'Some' }>['value'];
 
-type ActivityHandlers = NonNullable<Parameters<Api['subscribeDecoded']['activity']['stream']>[1]>;
-export type Activity = Parameters<NonNullable<ActivityHandlers['onEvent']>>[1]['payload'];
+/** The payload of one `activity.stream` event, as the generated codec decodes it. */
+export type Activity = Payload6;
 export type Topic = Parameters<Api['subscribeDecoded']['activity']['stream']>[0];
 
 type RoomHandlers = NonNullable<Parameters<Api['room']['desk']['presence']>[1]>;
