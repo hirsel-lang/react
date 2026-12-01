@@ -1,0 +1,117 @@
+// SignalDesk: one Place serves the compiled app, the `/hirsel` WebSocket and
+// `/hirsel/status` on a single port. There is no other server.
+const PLACE_BYTES: u64 = 16777216u64
+
+const MAX_SESSIONS: u64 = 64u64
+
+const ROOM_ARGS: u64 = 64u64
+
+const ROOM_PEERS: u32 = 32u32
+
+const DEFAULT_PORT: u16 = 7900u16
+
+const STOP_GRACE_MS: u64 = 2000u64
+
+fn register(mut r: runner.Registry[auth.Grant, model.Tables]) -> Result[(), runner.RegisterError] {
+    runner.granted(mut r, code.describe(auth.sign_in), 262144u64, runner.DEFAULT_STEPS)?
+    let limits = runner.EventLimits(count: 64u32, byte_count: 65536u64)
+    runner.transact_emitting_recovered(mut r, code.describe(incidents.create), limits, 262144u64,
+        runner.DEFAULT_STEPS)?
+    runner.transact_emitting_recovered(mut r, code.describe(incidents.edit), limits, 262144u64,
+        runner.DEFAULT_STEPS)?
+    runner.transact_emitting_recovered(mut r, code.describe(incidents.triage), limits, 1048576u64,
+        runner.DEFAULT_STEPS)?
+    runner.transact_emitting_recovered(mut r, code.describe(incidents.remove), limits, 1048576u64,
+        runner.DEFAULT_STEPS)?
+    runner.transact_emitting_recovered(mut r, code.describe(incidents.seed), limits, 1048576u64,
+        runner.DEFAULT_STEPS)?
+    runner.event(mut r, activity.feed(), runner.slots(), 65536u64, runner.DEFAULT_STEPS)?
+    runner.query_as(mut r, code.describe(incidents.board), incidents.board_slots()?, 1048576u64,
+        runner.DEFAULT_STEPS)?
+    let state: std.codec.Codec[desk.Presence] = std.codec.of()
+    let message: std.codec.Codec[desk.Nudge] = std.codec.of()
+    runner.room(mut r, code.describe(desk.presence), runner.slots(), state, message, desk.bounds(),
+        65536u64, ROOM_ARGS, runner.DEFAULT_STEPS)
+}
+
+fn mint(seed: auth.Grant, _tables: model.Tables, _input: ()) -> Result[auth.Grant, Capacity] {
+    Ok(auth.share(seed))
+}
+
+fn grants(take key: Secret, verifier: jwtbind.Verifier, clock: Clock, random: Random) ->
+    runner.Grants[auth.Grant, model.Tables, auth.Grant] {
+    let verify: auth.Grant = Verify(jwtbind.grant(verifier))
+    let issue: auth.Grant = Issue(auth.Issuer(key: take key, clock: clock, random: random))
+    let for_bind = runner.Mint(seed: take verify, mint: mint, mint_bytes: 65536u64,
+        mint_steps: runner.DEFAULT_STEPS)
+    let for_call = runner.Mint(seed: take issue, mint: mint, mint_bytes: 65536u64,
+        mint_steps: runner.DEFAULT_STEPS)
+    let mut entries = runner.triggers.empty_entries()
+    result.unwrap(runner.triggers.allow(mut entries, result.unwrap(runner.triggers.granted(
+        code.describe(auth.sign_in)))))
+    runner.Grants(attempt: None, call: Some(runner.CallMint(mint: take for_call,
+        entries: take entries)), claim: None, bind: Some(take for_bind))
+}
+
+// `--listen <ip>:<port>` picks the address; the toolchain's own flags pass through.
+fn listen(a: Args) -> Result[Addr, Exit] {
+    let invalid = Exit(status: 2u8)
+    let mut chosen = Addr(ip: V4(0x7f000001u32), port: DEFAULT_PORT)
+    let mut i = 0u64
+    while i < args.len(a) {
+        let name = option.unwrap(args.get(a, i))
+        if name == "--hirsel-install" || string.starts_with(name, "--hirsel-activation=") {
+            i += 1u64
+            continue
+        }
+        let Some(value) = args.get(a, i + 1u64) else {
+            return Error(invalid)
+        }
+        if name != "--listen" {
+            return Error(invalid)
+        }
+        let Some((address, port_text)) = string.split_once(value, ":") else {
+            return Error(invalid)
+        }
+        let Some(ip) = std.ingress_policy.parse_ip(string.from(address)) else {
+            return Error(invalid)
+        }
+        let Ok(port) = (int.parse(port_text) : Result[u16, ParseError]) else {
+            return Error(invalid)
+        }
+        chosen = Addr(ip: ip, port: port)
+        i += 2u64
+    }
+    Ok(chosen)
+}
+
+pub fn replay() -> runner.ReplayEntry[auth.Grant, model.Tables] {
+    runner.replay_entry(code.describe(register), code.describe(model.schema), PLACE_BYTES)
+}
+
+pub fn main(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tasks, args: Args,
+    process: Process, errors: Stderr) -> Result[(), Exit] waits {
+    runner.main(args, process, errors, tasks, clock, code.describe(register), code.describe(
+        model.schema), scoped fn(take stop: Receiver[()]) -> Result[runner.Ended,
+        runner.MainError] waits {
+        let selected = runner.launch_selection(args) ?=> Usage
+        let address = listen(args) ?=> Usage
+        let auth.Keys(sign: key, verify: check) = auth.place_keys(random)
+        let verifier = auth.verifier(take check, net, clock, random, tasks)
+        let mut session = runner.wire_defaults(65536u64)
+        session.site = Some(std.wsock.Site(dir: web, find: site.find))
+        session.n_granted = 1048576u64
+        session.n_relay = option.unwrap(runner.room_relay_bytes(session.room_policy, MAX_SESSIONS,
+            1u64, ROOM_PEERS, ROOM_ARGS))
+        let config = runner.PlaceConfig(backing: Disk(data), sizes: store.default_settings(),
+            selection: take selected, place: code.describe(register), n_place: PLACE_BYTES,
+            on_migrate: None, schema: code.describe(model.schema), session: take session,
+            max_sessions: MAX_SESSIONS, proxies: list.new(), publisher_bytes: Some(8388608u64),
+            listen: Tcp(address), net: net, tasks: tasks, clock: clock, random: random,
+            stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS), wire: Some(runner.wire(
+            code.describe(auth.bind), jwtbind.BIND_BYTES, jwtbind.BIND_STEPS)), grants: Some(grants(
+            take key, verifier, clock, random)), triggers: None, idle: None)
+        Ok(runner.operate_report(take config, take stop, result.unwrap(runner.status_root()), None,
+            errors) ?=> Start)
+    })
+}

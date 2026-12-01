@@ -1,0 +1,175 @@
+fn admin() -> runner.Caller {
+    store.Caller(issuer: 2u8, subject: b"admin:Rosa Diaz")
+}
+
+fn viewer() -> runner.Caller {
+    store.Caller(issuer: 2u8, subject: b"viewer:Theo Brandt")
+}
+
+fn draft(title: String, service: String, restricted: bool) -> incidents.Draft {
+    incidents.Draft(title: string.from(title), service: string.from(service),
+        summary: "Customers see timeouts.", severity: Sev2, assignee: "", restricted: restricted)
+}
+
+fn ids(a: u64, b: u64) -> List[u64] {
+    let mut all: List[u64] = list.new()
+    list.push(mut all, a)
+    list.push(mut all, b)
+    all
+}
+
+// Runs `body` against a fresh in-memory Store with the SignalDesk schema.
+fn with_desk(clock: Clock, random: Random, body: fn(mut store.Tx, model.Tables) -> Result[(),
+    store.Error]) -> Result[(), store.Error] waits {
+    let options = store.writer_opening(Memory, 16777216u64, store.default_settings())
+    let mut db = result.unwrap(store.memory(clock, random, options))
+    let mut declaration = store.declare(db, Migrate)?
+    let tables = model.schema(mut declaration)?
+    let _ = store.seal(mut db, take declaration)?
+    let tried = store.run(mut db, None, tables, body)?
+    if let Committed(_) = tried {} else {
+        fail("the test transaction did not commit")
+    }
+    store.close(take db)
+}
+
+@test
+fn a_viewer_cannot_write_and_a_refused_write_changes_nothing(clock: Clock, random: Random) ->
+    Result[(), store.Error] waits {
+    with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
+        if let Error(Forbidden) = incidents.create_rows(mut tx, h, viewer(), draft("Disk full",
+            "db-primary", false)) {} else {
+            fail("a Viewer created an incident")
+        }
+        if let Some(_) = store.cell_fetch(tx, h.next_id)? {
+            fail("a refused create spent an id")
+        }
+        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Disk full",
+            "db-primary", false)))
+        let move = incidents.Triage(ids: ids(1u64, 1u64), change: MoveTo(Resolved))
+        if let Error(Forbidden) = incidents.triage_rows(mut tx, h, viewer(), move) {} else {
+            fail("a Viewer triaged an incident")
+        }
+        let removal = incidents.Removal(ids: ids(1u64, 1u64))
+        if let Error(Forbidden) = incidents.remove_rows(mut tx, h, viewer(), removal) {} else {
+            fail("a Viewer removed an incident")
+        }
+        let Some(row) = store.fetch(tx, h.incidents, 1u64)? else {
+            fail("a refused removal deleted the incident")
+        }
+        if row.status != Triage || row.opened_by != "Rosa Diaz" {
+            fail("a refused write changed the incident")
+        }
+        Ok(())
+    })
+}
+
+@test
+fn invalid_fields_are_refused_by_name(clock: Clock, random: Random) -> Result[(),
+    store.Error] waits {
+    with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
+        if let Error(Invalid(Service, _)) = incidents.create_rows(mut tx, h, admin(), draft(
+            "Disk full", "DB Primary", false)) {} else {
+            fail("a service name with capitals and a space was accepted")
+        }
+        if let Error(Invalid(Title, _)) = incidents.create_rows(mut tx, h, admin(), draft("   ",
+            "db-primary", false)) {} else {
+            fail("a blank title was accepted")
+        }
+        let none = incidents.Removal(ids: list.new())
+        if let Error(Invalid(Ids, _)) = incidents.remove_rows(mut tx, h, admin(), none) {} else {
+            fail("an empty selection was accepted")
+        }
+        Ok(())
+    })
+}
+
+@test
+fn a_refused_transition_leaves_the_whole_batch_untouched(clock: Clock, random: Random) -> Result[(),
+    store.Error] waits {
+    with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
+        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Queue backlog",
+            "ingest", false)))
+        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Cert expiry",
+            "edge-gateway", false)))
+        let resolve = incidents.Triage(ids: ids(2u64, 2u64), change: MoveTo(Resolved))
+        let _ = result.unwrap(incidents.triage_rows(mut tx, h, admin(), resolve))
+        // 1 may go to Triage again (it is there); 2 is Resolved and may not.
+        let back = incidents.Triage(ids: ids(1u64, 2u64), change: MoveTo(Triage))
+        if let Error(Transition(Resolved, Triage)) = incidents.triage_rows(mut tx, h, admin(),
+            back) {} else {
+            fail("Resolved work moved back to Triage")
+        }
+        let reopen = incidents.Triage(ids: ids(1u64, 2u64), change: MoveTo(Investigating))
+        let moved = result.unwrap(incidents.triage_rows(mut tx, h, admin(), reopen))
+        if list.len(moved) != 2u64 {
+            fail("a reopen did not reach both incidents")
+        }
+        let mitigate = incidents.Triage(ids: ids(1u64, 9u64), change: MoveTo(Mitigated))
+        if let Error(Missing(9u64)) = incidents.triage_rows(mut tx, h, admin(), mitigate) {} else {
+            fail("a batch naming a missing incident was accepted")
+        }
+        let Some(first) = store.fetch(tx, h.incidents, 1u64)? else {
+            fail("incident 1 vanished")
+        }
+        if first.status != Investigating {
+            fail("a refused batch moved the incidents before the refusal")
+        }
+        Ok(())
+    })
+}
+
+@test
+fn restricting_an_incident_moves_it_out_of_the_viewer_table(clock: Clock, random: Random) -> Result[
+    (), store.Error] waits {
+    with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
+        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Leaked token",
+            "identity", false)))
+        let hide = incidents.Edit(id: 1u64, title: "Leaked token", service: "identity", summary: "",
+            assignee: "Mina Okafor", restricted: true)
+        let changed = result.unwrap(incidents.edit_rows(mut tx, h, admin(), hide))
+        if let Some(_) = store.fetch(tx, h.incidents, 1u64)? {
+            fail("a restricted incident stayed in the table Viewers read")
+        }
+        let Some(row) = store.fetch(tx, h.restricted, 1u64)? else {
+            fail("the restricted incident was lost")
+        }
+        if row.assignee != "Mina Okafor" || row.opened_by != "Rosa Diaz" {
+            fail("the edit did not carry the incident across")
+        }
+        let Some(event) = list.get(changed, 0u64) else {
+            fail("the edit published nothing")
+        }
+        if !event.restricted {
+            fail("the edit announced a now-restricted incident to Viewers")
+        }
+        Ok(())
+    })
+}
+
+@test
+fn the_site_serves_files_and_falls_back_to_the_shell() -> Result[(), ()] {
+    let Some(shell) = site.find(b"/incidents/7") else {
+        fail("a deep link was not served")
+    }
+    if shell.name != "index.html" {
+        fail("a deep link did not serve the SPA shell")
+    }
+    let Some(script) = site.find(b"/_app/immutable/entry/start.B1x-9z.js") else {
+        fail("a hashed bundle file was not served")
+    }
+    if script.name != "_app/immutable/entry/start.B1x-9z.js" || script.content_type !=
+        "text/javascript; charset=utf-8" {
+        fail("a bundle file was served under the wrong name or type")
+    }
+    if let Some(_) = site.find(b"/_app/../hirsel.hcfg") {
+        fail("a parent segment escaped the build directory")
+    }
+    if let Some(_) = site.find(b"/.env") {
+        fail("a hidden file was served")
+    }
+    if let Some(_) = site.find(b"/missing.map") {
+        fail("an unknown file type was served")
+    }
+    Ok(())
+}

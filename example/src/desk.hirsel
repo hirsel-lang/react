@@ -1,0 +1,25 @@
+// Presence: one room per desk. Each signed-in operator joins with the incident they
+// are looking at; the roster's Caller says who they are, so the state carries no name.
+pub type Presence: codec + send {
+    // 0 while on the board.
+    viewing: u64,
+}
+
+// A wave nudges the operators looking at the same incident.
+pub type Nudge: codec + send {
+    viewing: u64,
+}
+
+pub fn presence(tx: store.Tx, tables: model.Tables, caller: runner.Caller, take _desk: ()) ->
+    Result[runner.Answer[runner.Grant], Capacity] {
+    let grant: runner.Grant = if auth.is_signed(caller) {
+        Join
+    } else {
+        Denied
+    }
+    Ok(runner.Answer(value: grant, covers: runner.covers()))
+}
+
+pub fn bounds() -> runner.RoomBounds {
+    runner.RoomBounds(peers: 32u32, state: 32u32, message: 64u32)
+}

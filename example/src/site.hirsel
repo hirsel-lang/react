@@ -1,0 +1,70 @@
+// The compiled React app (Vite), served by the Place from `web/dist`.
+// A path naming a file (its last segment has an extension) serves that file; every
+// other path serves the SPA shell, so a reload of `/incidents/7` lands in the app.
+const SHELL: String = "index.html"
+
+fn safe_byte(b: u8) -> bool {
+    let upper = b >= 0x41u8 && b <= 0x5au8
+    let lower = b >= 0x61u8 && b <= 0x7au8
+    let digit = b >= 0x30u8 && b <= 0x39u8
+    upper || lower || digit || b == 0x2du8 || b == 0x2eu8 || b == 0x5fu8
+}
+
+// A segment may not be empty or start with a dot, which rules out `..` and hidden files.
+fn safe_segment(segment: Bytes) -> bool {
+    if list.len(segment) == 0u64 || list.starts_with(segment, b".") {
+        return false
+    }
+    for b in segment {
+        if !safe_byte(b) {
+            return false
+        }
+    }
+    true
+}
+
+pub fn content_type(name: String) -> Option[String] {
+    let types =[(".js", "text/javascript; charset=utf-8"), (".css", "text/css; charset=utf-8"), (
+        ".html", "text/html; charset=utf-8"), (".svg", "image/svg+xml"), (".png", "image/png"), (
+        ".ico", "image/x-icon"), (".json", "application/json"), (".woff2", "font/woff2"), (".txt",
+        "text/plain; charset=utf-8"), (".webmanifest", "application/manifest+json")]
+    for (extension, media) in types {
+        if string.ends_with(name, extension) {
+            return Some(string.from(media))
+        }
+    }
+    None
+}
+
+fn shell() -> Option[std.wsock.Asset] {
+    Some(std.wsock.Asset(name: string.from(SHELL), content_type: "text/html; charset=utf-8"))
+}
+
+pub fn find(path: Bytes) -> Option[std.wsock.Asset] {
+    if !list.starts_with(path, b"/") {
+        return None
+    }
+    let relative = list.slice(path, 1u64, list.len(path))
+    if list.len(relative) == 0u64 {
+        return shell()
+    }
+    let Some(text) = string.view_utf8(relative) else {
+        return None
+    }
+    let mut last = string.from("")
+    let mut at = 0u64
+    while let Some((segment, next)) = string.next_split(text, at, "/") {
+        if !safe_segment(string.as_bytes(segment)) {
+            return None
+        }
+        last = string.from(segment)
+        at = next
+    }
+    let Some(_) = string.find(last, 0u64, ".") else {
+        return shell()
+    }
+    let Some(media) = content_type(last) else {
+        return None
+    }
+    Some(std.wsock.Asset(name: string.from(text), content_type: take media))
+}

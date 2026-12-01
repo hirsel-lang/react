@@ -1,0 +1,293 @@
+// Two browsers against one running Place: no mocks, no Node server, the real Store.
+// Every page in the run must log no console error and throw no page error.
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
+
+type Role = 'Admin' | 'Viewer';
+
+const run = Date.now().toString(36);
+const problems: string[] = [];
+
+async function open(browser: Browser, name: string): Promise<{ context: BrowserContext; page: Page }> {
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	page.on('console', (message) => {
+		if (message.type() === 'error') problems.push(`${name} console: ${message.text()}`);
+	});
+	page.on('pageerror', (error) => problems.push(`${name} page error: ${error.message}`));
+	return { context, page };
+}
+
+async function signIn(page: Page, role: Role, operator: string, passcode = role === 'Admin' ? 'admin-demo' : 'viewer-demo') {
+	await page.goto('/');
+	await page.getByTestId(`role-${role}`).check({ force: true });
+	await page.getByTestId('operator').fill(operator);
+	await page.getByTestId('passcode').fill(passcode);
+	await page.getByTestId('sign-in-submit').click();
+}
+
+async function showAll(page: Page) {
+	await page.getByTestId('view-all').click();
+	await expect(page.getByTestId('incident-row').first()).toBeVisible();
+}
+
+function row(page: Page, title: string): Locator {
+	return page.getByTestId('incident-row').filter({ hasText: title });
+}
+
+function rowById(page: Page, id: string): Locator {
+	return page.locator(`[data-testid="incident-row"][data-id="${id}"]`);
+}
+
+/** Records every status a row shows, starting with the current one, so a rolled-back preview is still seen. */
+async function watchStatus(target: Locator) {
+	await target.evaluate((element) => {
+		const seen: string[] = [];
+		(element as HTMLElement & { seen?: string[] }).seen = seen;
+		const note = () => {
+			const status = element.querySelector('[data-status]')?.getAttribute('data-status');
+			if (status && seen.at(-1) !== status) seen.push(status);
+		};
+		note();
+		new MutationObserver(note).observe(element, { subtree: true, childList: true, attributes: true });
+	});
+}
+
+async function seenStatuses(target: Locator): Promise<string[]> {
+	return target.evaluate((element) => (element as HTMLElement & { seen?: string[] }).seen ?? []);
+}
+
+async function move(page: Page, target: Locator, status: string) {
+	await target.getByTestId('status-trigger').click();
+	await page.getByTestId(`move-${status}`).click();
+}
+
+test.describe.serial('SignalDesk on one Place', () => {
+	let rosa: Page;
+	let mina: Page;
+	let theo: Page;
+	let contexts: BrowserContext[] = [];
+	const minaSockets: WebSocketRoute[] = [];
+	const title = `Disk pressure on ledger ${run}`;
+	let id = '';
+
+	test.beforeAll(async ({ browser }) => {
+		const a = await open(browser, 'rosa');
+		const b = await open(browser, 'mina');
+		const c = await open(browser, 'theo');
+		contexts = [a.context, b.context, c.context];
+		rosa = a.page;
+		mina = b.page;
+		theo = c.page;
+		// Mina's socket runs through a pass-through route so the test can drop it later.
+		await mina.routeWebSocket(/\/hirsel$/, (socket) => {
+			socket.connectToServer();
+			minaSockets.push(socket);
+		});
+	});
+
+	test.afterAll(async () => {
+		for (const context of contexts) await context.close();
+	});
+
+	test('a wrong passcode is refused in the domain’s words', async () => {
+		await signIn(rosa, 'Admin', 'Rosa Diaz', 'not-the-passcode');
+		await expect(rosa.getByTestId('sign-in-error')).toHaveText('That passcode does not match the role.');
+	});
+
+	test('two admins sign in and see each other on the desk', async () => {
+		await signIn(rosa, 'Admin', 'Rosa Diaz');
+		await signIn(mina, 'Admin', 'Mina Okafor');
+		for (const page of [rosa, mina]) {
+			await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'Ready');
+			await expect(page.getByTestId('role')).toHaveText('Admin');
+			for (const name of ['Rosa Diaz', 'Mina Okafor']) {
+				await expect(page.locator(`header [data-testid="peer"][data-name="${name}"]`)).toHaveCount(1);
+			}
+		}
+		await showAll(rosa);
+		await showAll(mina);
+	});
+
+	test('a refused field lands under that field, and a create reaches the other tab live', async () => {
+		await rosa.getByTestId('new-incident').click();
+		await rosa.getByTestId('incident-form').getByLabel('Title').fill(title);
+		await rosa.getByTestId('incident-form').getByLabel('Service').fill('Ledger DB');
+		await rosa.getByTestId('save-incident').click();
+		await expect(rosa.getByTestId('error-Service')).toContainText(/lowercase/i);
+
+		await rosa.getByTestId('incident-form').getByLabel('Service').fill('ledger-db');
+		await rosa.getByTestId('incident-form').getByLabel('Summary').fill('Data volume at 91% and climbing 2% an hour.');
+		await rosa.getByTestId('save-incident').click();
+		await expect(rosa).toHaveURL(/\/incidents\/\d+$/);
+		id = rosa.url().split('/').at(-1) ?? '';
+		await expect(rosa.getByTestId('sheet-title')).toHaveText(title);
+
+		await expect(row(mina, title)).toBeVisible();
+		await expect(rowById(mina, id)).toContainText('ledger-db');
+	});
+
+	test('the feed lists the create, in order, in both tabs', async () => {
+		for (const page of [rosa, mina]) {
+			const newest = page.getByTestId('feed-entry').first();
+			await expect(newest).toHaveAttribute('data-id', id);
+			await expect(newest).toContainText('Rosa Diaz opened');
+		}
+	});
+
+	test('presence: each tab shows who is viewing which incident', async () => {
+		// Rosa's sheet for the new incident is open; Mina sees her on that row.
+		const viewers = rowById(mina, id).getByTestId('row-viewers');
+		await expect(viewers).toBeVisible();
+		await expect(viewers).toHaveAttribute('title', /Rosa Diaz/);
+
+		await rowById(mina, id).getByTestId('incident-link').click();
+		await expect(mina.getByTestId('sheet-title')).toHaveText(title);
+		await expect(rosa.getByTestId('viewing-now')).toContainText('Mina Okafor is viewing this incident');
+		await expect(mina.getByTestId('viewing-now')).toContainText('Rosa Diaz is viewing this incident');
+		await expect(mina.locator('header [data-testid="peer"][data-name="Rosa Diaz"]')).toHaveAttribute('data-viewing', id);
+	});
+
+	test('an edit made in one tab shows in the other', async () => {
+		await rosa.getByTestId('edit-incident').click();
+		await rosa.getByTestId('incident-form').getByLabel('Title').fill(`${title} (EU)`);
+		await rosa.getByTestId('incident-form').getByLabel('Assignee').fill('Mina Okafor');
+		await rosa.getByTestId('save-incident').click();
+		await expect(mina.getByTestId('sheet-title')).toHaveText(`${title} (EU)`);
+		await mina.keyboard.press('Escape');
+		await expect(mina).toHaveURL(/\/$/);
+		await expect(rowById(mina, id)).toContainText('Mina Okafor');
+		await expect(mina.getByTestId('feed-entry').first()).toContainText('Rosa Diaz edited');
+	});
+
+	test('a status move shows at once, and a refused transition rolls back with the reason', async () => {
+		await rosa.keyboard.press('Escape');
+		await expect(rosa).toHaveURL(/\/$/);
+		const mine = rowById(rosa, id);
+		await move(rosa, mine, 'Resolved');
+		await expect(mine.locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
+		await expect(rowById(mina, id).locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
+
+		await watchStatus(mine);
+		await move(rosa, mine, 'Triage');
+		await expect(rosa.getByText(/Resolved work can.t move back to Triage/)).toBeVisible();
+		await expect(mine.locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
+		expect(await seenStatuses(mine)).toEqual(['Resolved', 'Triage', 'Resolved']);
+		await expect(rowById(mina, id).locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
+	});
+
+	test('a dropped socket reconnects and the feed marks the gap', async () => {
+		const before = await mina.getByTestId('feed-gap').count();
+		await minaSockets.at(-1)?.close({ code: 1001, reason: 'test drop' });
+		await expect(mina.getByTestId('connection')).toHaveAttribute('data-state', 'Ready');
+		await expect(mina.getByTestId('feed-gap')).toHaveCount(before + 1);
+		// Events after the reconnect land above the gap.
+		await rosa.goto(`/incidents/${id}`);
+		await rosa.getByTestId('owner-input').fill('Rosa Diaz');
+		await rosa.getByRole('button', { name: 'Assign' }).click();
+		const entries = mina.getByTestId('feed').locator('li');
+		await expect(entries.first()).toContainText('assigned to Rosa Diaz');
+		await expect(entries.nth(1)).toHaveAttribute('data-testid', 'feed-gap');
+	});
+
+	test('a deep link survives a reload', async () => {
+		await rosa.reload();
+		await expect(rosa.getByTestId('sheet-title')).toHaveText(`${title} (EU)`);
+		await expect(rosa.getByTestId('connection')).toHaveAttribute('data-state', 'Ready');
+	});
+
+	test('a viewer sees only public incidents, and the Place refuses every write', async () => {
+		await signIn(theo, 'Viewer', 'Theo Brandt');
+		await expect(theo.getByTestId('role')).toHaveText('Viewer');
+		await showAll(theo);
+		await expect(theo.getByTestId('new-incident')).toHaveCount(0);
+		await expect(theo.getByTestId('row-select')).toHaveCount(0);
+
+		// The board the Place sends a viewer is exactly the admin board minus restricted rows.
+		await rosa.goto('/');
+		await showAll(rosa);
+		const adminIds = await rosa.getByTestId('incident-row').evaluateAll((rows) =>
+			rows.filter((r) => !r.querySelector('[data-testid="restricted-badge"]')).map((r) => r.getAttribute('data-id'))
+		);
+		const restrictedIds = await rosa.getByTestId('incident-row').evaluateAll((rows) =>
+			rows.filter((r) => r.querySelector('[data-testid="restricted-badge"]')).map((r) => r.getAttribute('data-id') ?? '')
+		);
+		expect(restrictedIds.length).toBeGreaterThan(0);
+		await expect(theo.getByTestId('incident-row')).toHaveCount(adminIds.length);
+		const viewerIds = await theo.getByTestId('incident-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-id')));
+		expect(viewerIds).toEqual(adminIds);
+		await expect(theo.getByTestId('restricted-badge')).toHaveCount(0);
+		for (const hidden of restrictedIds) {
+			await expect(theo.locator(`[data-testid="feed-entry"][data-id="${hidden}"]`)).toHaveCount(0);
+		}
+
+		// A viewer's move previews, the Place refuses it, and the row returns.
+		const target = rowById(theo, id);
+		await watchStatus(target);
+		await move(theo, target, 'Mitigated');
+		await expect(theo.getByText(/Viewers can.t change incidents/)).toBeVisible();
+		await expect(target.locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
+		expect(await seenStatuses(target)).toEqual(['Resolved', 'Mitigated', 'Resolved']);
+		await expect(rowById(rosa, id).locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
+
+		// A restricted deep link shows nothing of the incident.
+		await theo.goto(`/incidents/${restrictedIds[0]}`);
+		await expect(theo.getByRole('heading', { name: `Incident #${restrictedIds[0]} isn’t on your desk` })).toBeVisible();
+	});
+
+	test('a change to a restricted incident never reaches the viewer’s feed', async () => {
+		await theo.goto('/');
+		const hidden = await rosa
+			.locator('[data-testid="incident-row"]:has([data-testid="restricted-badge"])')
+			.first()
+			.getAttribute('data-id');
+		await rosa.goto(`/incidents/${hidden}`);
+		await rosa.getByTestId('owner-input').fill(`On call ${run}`);
+		await rosa.getByRole('button', { name: 'Assign' }).click();
+		await expect(rosa.getByTestId('feed-entry').first()).toContainText(`assigned to On call ${run}`);
+		// Then a public change; once the viewer has it, the restricted one would have come first.
+		await rosa.goto(`/incidents/${id}`);
+		await rosa.getByTestId('owner-input').fill('Theo Brandt');
+		await rosa.getByRole('button', { name: 'Assign' }).click();
+		await expect(theo.getByTestId('feed-entry').first()).toContainText('assigned to Theo Brandt');
+		await expect(theo.getByTestId('feed')).not.toContainText(`On call ${run}`);
+	});
+
+	test('a removal leaves every tab', async () => {
+		await rosa.getByTestId('remove-incident').click();
+		await rosa.getByTestId('confirm-remove').click();
+		await expect(rosa).toHaveURL(/\/$/);
+		for (const page of [rosa, mina, theo]) {
+			await expect(rowById(page, id)).toHaveCount(0);
+			await expect(page.getByTestId('feed-entry').first()).toContainText('Rosa Diaz removed');
+		}
+	});
+
+	test('bulk: select two, move both, in one transaction', async () => {
+		await rosa.getByTestId('view-all').click();
+		const rows = rosa.getByTestId('incident-row');
+		const picked = [await rows.nth(0).getAttribute('data-id'), await rows.nth(1).getAttribute('data-id')];
+		for (const pickedId of picked) await rowById(rosa, pickedId ?? '').getByTestId('row-select').click();
+		await expect(rosa.getByTestId('bulk-bar')).toContainText('2 selected');
+		await rosa.getByTestId('bulk-move').click();
+		await rosa.getByTestId('bulk-move-Resolved').click();
+		for (const pickedId of picked) {
+			await expect(rowById(mina, pickedId ?? '').locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
+		}
+		await expect(rosa.getByTestId('bulk-bar')).toHaveCount(0);
+	});
+
+	test('the theme toggles and survives a reload', async () => {
+		const html = rosa.locator('html');
+		const dark = (await html.getAttribute('class'))?.includes('dark') ?? false;
+		await rosa.getByTestId('theme-toggle').click();
+		await expect(html).toHaveClass(dark ? /^(?!.*\bdark\b)/ : /\bdark\b/);
+		await rosa.reload();
+		await expect(html).toHaveClass(dark ? /^(?!.*\bdark\b)/ : /\bdark\b/);
+		await rosa.getByTestId('theme-toggle').click();
+		await expect(html).toHaveClass(dark ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+	});
+
+	test('no page logged an error', () => {
+		expect(problems).toEqual([]);
+	});
+});

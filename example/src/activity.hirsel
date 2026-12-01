@@ -1,0 +1,41 @@
+// The live activity stream: one Event feed with two topics. Every signed-in operator
+// may follow `Public`; only Admins may follow `All`, which adds restricted incidents.
+// Events are delivered live and never stored, so a reconnect reports a gap.
+pub type Topic: codec + send = Public | All
+
+pub type Action: codec + send = Opened | Edited | Moved(model.Status) | Rated(model.Severity)
+    | Assigned(String) | Removed
+
+pub type Activity: codec + send {
+    id: u64,
+    title: String,
+    actor: String,
+    action: Action,
+    at_ms: u64,
+}
+
+pub fn stream(tx: store.Tx, tables: model.Tables, caller: runner.Caller, take topic: Topic) ->
+    Result[runner.Access[()], Capacity] {
+    let allowed = match topic {
+        Public => auth.is_signed(caller),
+        All => auth.is_admin(caller),
+    }
+    if !allowed {
+        return Ok(Deny)
+    }
+    Ok(Allow(runner.Answer(value: (), covers: runner.covers())))
+}
+
+pub fn feed() -> runner.Feed[model.Tables, Topic, (), Activity] {
+    runner.feed(code.describe(stream), std.codec.of())
+}
+
+pub fn record(mut tx: runner.EventTx, restricted: bool, entry: Activity) -> Result[(),
+    model.Refusal] {
+    let definition = feed()
+    if !restricted {
+        runner.emit(mut tx, definition, Public, entry) ?=> |_| Store
+    }
+    runner.emit(mut tx, definition, All, entry) ?=> |_| Store
+    Ok(())
+}

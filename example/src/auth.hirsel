@@ -1,0 +1,211 @@
+// Operators sign in through the Place itself. A browser first connects as a guest
+// (credential `guest:<32 hex>`), calls `auth.sign_in`, and reconnects with the
+// HS256 token the Place signs. The signing key is drawn at start and never leaves
+// the process, so a restart signs every operator out.
+const SIGNED: u8 = 2u8
+
+const GUEST: u8 = 3u8
+
+const ISS: String = "https://signaldesk.local.invalid"
+
+const AUD: String = "signaldesk"
+
+const KID: String = "place"
+
+const TOKEN_LIFE_S: u64 = 3600u64
+
+// Demo passcodes. A real deployment verifies operators against its identity provider.
+const ADMIN_PASSCODE: String = "admin-demo"
+
+const VIEWER_PASSCODE: String = "viewer-demo"
+
+pub type Role: codec + send = Viewer | Admin
+
+pub type SignIn: codec + send {
+    operator: String,
+    role: Role,
+    passcode: String,
+}
+
+pub type Session: codec + send {
+    token: String,
+    operator: String,
+    role: Role,
+    expires_at_ms: u64,
+}
+
+pub type SignInError: codec + send = BadName | BadPasscode | Unavailable
+
+pub type Issuer: send {
+    key: Secret,
+    clock: Clock,
+    random: Random,
+}
+
+pub type Grant: send = Verify(jwtbind.Grant) | Issue(Issuer)
+
+// Who a bound Caller is, as every entry sees it.
+pub type Operator = Guest | Signed(Role, String)
+
+pub fn operator(caller: runner.Caller) -> Operator {
+    if caller.issuer != SIGNED {
+        return Guest
+    }
+    let Some(subject) = string.view_utf8(caller.subject) else {
+        return Guest
+    }
+    if let Some(who) = string.strip_prefix(subject, "admin:") {
+        return Signed(Admin, string.from(who))
+    }
+    if let Some(who) = string.strip_prefix(subject, "viewer:") {
+        return Signed(Viewer, string.from(who))
+    }
+    Guest
+}
+
+pub fn is_admin(caller: runner.Caller) -> bool {
+    match operator(caller) {
+        Signed(Admin, _) => true,
+        _ => false,
+    }
+}
+
+pub fn is_signed(caller: runner.Caller) -> bool {
+    match operator(caller) {
+        Signed(_, _) => true,
+        Guest => false,
+    }
+}
+
+pub fn name(caller: runner.Caller) -> String {
+    match operator(caller) {
+        Signed(_, take who) => take who,
+        Guest => string.from("guest"),
+    }
+}
+
+fn hex_digit(b: u8) -> bool {
+    (b >= 0x30u8 && b <= 0x39u8) || (b >= 0x61u8 && b <= 0x66u8)
+}
+
+pub fn guest_credential(credential: Bytes) -> bool {
+    if list.len(credential) != 38u64 || list.slice(credential, 0u64, 6u64) != b"guest:" {
+        return false
+    }
+    for b in list.slice(credential, 6u64, 38u64) {
+        if !hex_digit(b) {
+            return false
+        }
+    }
+    true
+}
+
+pub fn bind(grant: Grant, credential: Bytes) -> Result[runner.BoundCaller, runner.BindRefusal] {
+    if guest_credential(credential) {
+        return Ok(runner.BoundCaller(caller: store.Caller(issuer: GUEST, subject: clone(
+            credential)), expires_at_ms: None))
+    }
+    let Verify(jwt) = view grant else {
+        return Error(Rejected)
+    }
+    jwtbind.bind(jwt, credential)
+}
+
+pub fn valid_name(who: String) -> bool {
+    let size = string.byte_len(who)
+    if size == 0u64 || size > 32u64 {
+        return false
+    }
+    for b in string.as_bytes(who) {
+        let upper = b >= 0x41u8 && b <= 0x5au8
+        let lower = b >= 0x61u8 && b <= 0x7au8
+        let digit = b >= 0x30u8 && b <= 0x39u8
+        if !upper && !lower && !digit && b != 0x20u8 && b != 0x2du8 && b != 0x2eu8 {
+            return false
+        }
+    }
+    true
+}
+
+pub fn passcode_matches(role: Role, passcode: String) -> bool {
+    match role {
+        Admin => passcode == ADMIN_PASSCODE,
+        Viewer => passcode == VIEWER_PASSCODE,
+    }
+}
+
+fn claims(subject: String, exp: u64) -> String {
+    let mut out = string.from("{\"iss\":\"")
+    string.push(mut out, ISS)
+    string.push(mut out, "\",\"aud\":\"")
+    string.push(mut out, AUD)
+    string.push(mut out, "\",\"sub\":\"")
+    string.push(mut out, subject)
+    string.push(mut out, "\",\"exp\":")
+    string.push_u64(mut out, exp)
+    string.push(mut out, "}")
+    out
+}
+
+pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Result[Result[Session,
+    SignInError], Capacity] {
+    let Issue(issuer) = view grant else {
+        return Ok(Error(Unavailable))
+    }
+    let SignIn(operator: take who, role: role, passcode: take passcode) = take request
+    let trimmed = string.from(string.trim_ascii(who))
+    if !valid_name(trimmed) {
+        return Ok(Error(BadName))
+    }
+    if !passcode_matches(role, passcode) {
+        return Ok(Error(BadPasscode))
+    }
+    let mut subject = match role {
+        Admin => string.from("admin:"),
+        Viewer => string.from("viewer:"),
+    }
+    string.push(mut subject, trimmed)
+    let exp = host.wall_ms(issuer.clock) / 1000u64 + TOKEN_LIFE_S
+    let signer = std.jwt.signer_with_kid(std.jwt.signer(Hs256, issuer.random, secret.share(
+        issuer.key)), string.from(KID))
+    let Ok(token) = std.jwt.sign_jwt(signer, claims(subject, exp)) else {
+        return Ok(Error(Unavailable))
+    }
+    Ok(Ok(Session(token: take token, operator: take trimmed, role: role, expires_at_ms: exp *
+        1000u64)))
+}
+
+pub fn share(grant: Grant) -> Grant {
+    match view grant {
+        Verify(jwt) => Verify(jwtbind.share(jwt)),
+        Issue(issuer) => Issue(Issuer(key: secret.share(issuer.key), clock: issuer.clock,
+            random: issuer.random)),
+    }
+}
+
+pub type Keys: send {
+    sign: Secret,
+    verify: Secret,
+}
+
+// One random HS256 key per Place start. `sign_in` holds it for `mac` (sign and verify);
+// `bind` holds a share narrowed to `verify`. A restart rotates it, so earlier tokens stop
+// binding.
+pub fn place_keys(random: Random) -> Keys {
+    let mut material: Bytes = list.with_capacity(32u64)
+    list.fill(mut material, 32u64, 0u8)
+    host.random(random, mut material)
+    let sign = result.unwrap(secret.seal(take material, "mac"))
+    let verify = result.unwrap(secret.narrow(sign, "verify"))
+    Keys(sign: take sign, verify: take verify)
+}
+
+pub fn verifier(key: Secret, net: Net, clock: Clock, random: Random, tasks: Tasks) ->
+    jwtbind.Verifier waits {
+    let mut issuer = jwtbind.issuer_defaults(string.from(ISS), string.from(AUD), SIGNED,
+        std.jwt.allow(Hs256))
+    issuer.max_life_s = TOKEN_LIFE_S
+    let mut macs: List[jwtbind.MacKey] = list.new()
+    list.push(mut macs, jwtbind.MacKey(kid: string.from(KID), key: secret.share(key)))
+    result.unwrap(jwtbind.verifier(take issuer, Mac(take macs), net, System, clock, random, tasks))
+}

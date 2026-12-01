@@ -1,0 +1,137 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/fraunces';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/geist-mono';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Warm editorial: paper, ink and terracotta in light; espresso and ember in dark. */
+:root {
+	--radius: 0.6rem;
+	--background: oklch(0.972 0.011 82);
+	--foreground: oklch(0.24 0.022 48);
+	--card: oklch(0.992 0.006 85);
+	--card-foreground: oklch(0.24 0.022 48);
+	--popover: oklch(0.992 0.006 85);
+	--popover-foreground: oklch(0.24 0.022 48);
+	--primary: oklch(0.53 0.135 41);
+	--primary-foreground: oklch(0.985 0.012 80);
+	--secondary: oklch(0.93 0.02 76);
+	--secondary-foreground: oklch(0.3 0.03 48);
+	--muted: oklch(0.94 0.014 78);
+	--muted-foreground: oklch(0.49 0.026 55);
+	--accent: oklch(0.915 0.032 70);
+	--accent-foreground: oklch(0.27 0.03 45);
+	--destructive: oklch(0.52 0.19 28);
+	--border: oklch(0.875 0.02 74);
+	--input: oklch(0.86 0.022 72);
+	--ring: oklch(0.6 0.12 45);
+
+	--sev1: oklch(0.52 0.19 28);
+	--sev2: oklch(0.64 0.15 52);
+	--sev3: oklch(0.7 0.115 88);
+	--sev4: oklch(0.6 0.055 145);
+	--status-triage: oklch(0.45 0.03 50);
+	--status-investigating: oklch(0.6 0.14 58);
+	--status-mitigated: oklch(0.58 0.08 180);
+	--status-resolved: oklch(0.55 0.1 140);
+	--live: oklch(0.6 0.13 145);
+	--paper-line: oklch(0.9 0.018 76);
+}
+
+.dark {
+	--background: oklch(0.185 0.013 52);
+	--foreground: oklch(0.935 0.016 80);
+	--card: oklch(0.222 0.015 52);
+	--card-foreground: oklch(0.935 0.016 80);
+	--popover: oklch(0.235 0.016 52);
+	--popover-foreground: oklch(0.935 0.016 80);
+	--primary: oklch(0.71 0.135 48);
+	--primary-foreground: oklch(0.2 0.02 45);
+	--secondary: oklch(0.285 0.018 52);
+	--secondary-foreground: oklch(0.92 0.016 80);
+	--muted: oklch(0.27 0.016 52);
+	--muted-foreground: oklch(0.72 0.022 72);
+	--accent: oklch(0.31 0.025 55);
+	--accent-foreground: oklch(0.94 0.016 80);
+	--destructive: oklch(0.66 0.18 28);
+	--border: oklch(0.33 0.017 52);
+	--input: oklch(0.36 0.02 52);
+	--ring: oklch(0.66 0.12 48);
+
+	--sev1: oklch(0.66 0.18 28);
+	--sev2: oklch(0.74 0.14 55);
+	--sev3: oklch(0.8 0.11 90);
+	--sev4: oklch(0.72 0.06 145);
+	--status-triage: oklch(0.78 0.02 70);
+	--status-investigating: oklch(0.76 0.13 62);
+	--status-mitigated: oklch(0.74 0.08 180);
+	--status-resolved: oklch(0.72 0.1 140);
+	--live: oklch(0.72 0.13 145);
+	--paper-line: oklch(0.27 0.015 52);
+}
+
+@theme inline {
+	--font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-serif: 'Fraunces Variable', ui-serif, Georgia, serif;
+	--font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-sev1: var(--sev1);
+	--color-sev2: var(--sev2);
+	--color-sev3: var(--sev3);
+	--color-sev4: var(--sev4);
+	--color-status-triage: var(--status-triage);
+	--color-status-investigating: var(--status-investigating);
+	--color-status-mitigated: var(--status-mitigated);
+	--color-status-resolved: var(--status-resolved);
+	--color-live: var(--live);
+	--color-paper-line: var(--paper-line);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	html {
+		font-feature-settings: 'ss01', 'cv11';
+	}
+	body {
+		@apply bg-background text-foreground font-sans antialiased;
+	}
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-serif);
+		font-optical-sizing: auto;
+	}
+}
+
+/* Peer avatar lightness, per theme. */
+.peer-avatar {
+	--peer-l: 0.86;
+}
+.dark .peer-avatar {
+	--peer-l: 0.42;
+}

@@ -1,0 +1,345 @@
+// Incident entries: the board query and every write. Writes are recovered transactions
+// that emit one activity event per changed incident in the same commit.
+// Each changed incident emits up to two events, and a commit carries at most 64.
+const BATCH_MAX: u64 = 25u64
+
+pub type Board: codec + send {
+    role: Option[auth.Role],
+    operator: String,
+}
+
+pub type Draft: codec + send {
+    title: String,
+    service: String,
+    summary: String,
+    severity: model.Severity,
+    assignee: String,
+    restricted: bool,
+}
+
+pub type Edit: codec + send {
+    id: u64,
+    title: String,
+    service: String,
+    summary: String,
+    assignee: String,
+    restricted: bool,
+}
+
+pub type Change: codec + send = MoveTo(model.Status) | Rate(model.Severity) | AssignTo(String)
+
+pub type Triage: codec + send {
+    ids: List[u64],
+    change: Change,
+}
+
+pub type Removal: codec + send {
+    ids: List[u64],
+}
+
+// A Viewer's board covers only the open table; an Admin's covers both.
+pub fn board(tx: store.Tx, tables: model.Tables, caller: runner.Caller, take _input: ()) -> Result[
+    runner.Answer[Board], Capacity] {
+    let mut covers = runner.covers()
+    let (role, who): (Option[auth.Role], String) = match auth.operator(caller) {
+        Guest => (None, string.from("guest")),
+        Signed(role, take who) => (Some(role), take who),
+    }
+    if let Some(_) = role {
+        result.unwrap(runner.cover(mut covers, "incidents", tables.incidents, Unbounded, Unbounded))
+    }
+    if let Some(Admin) = role {
+        result.unwrap(runner.cover(mut covers, "restricted", tables.restricted, Unbounded,
+            Unbounded))
+    }
+    Ok(runner.Answer(value: Board(role: role, operator: take who), covers: take covers))
+}
+
+pub fn board_slots() -> Result[runner.Slots[model.Tables], runner.RegisterError] {
+    let mut slots = runner.table_slot("incidents", code.describe(model.incidents_table))?
+    runner.slot(mut slots, "restricted", code.describe(model.restricted_table))?
+    Ok(take slots)
+}
+
+fn table_for(tables: model.Tables, restricted: bool) -> store.Table[u64, model.Incident] {
+    if restricted {
+        clone(tables.restricted)
+    } else {
+        clone(tables.incidents)
+    }
+}
+
+// The incident and whether it is restricted.
+fn find(rows: store.Tx, tables: model.Tables, id: u64) -> Result[(bool, model.Incident),
+    model.Refusal] {
+    let open = store.fetch(rows, tables.incidents, id) ?=> |_| Store
+    if let Some(take row) = take open {
+        return Ok((false, take row))
+    }
+    let hidden = store.fetch(rows, tables.restricted, id) ?=> |_| Store
+    match take hidden {
+        Some(take row) => Ok((true, take row)),
+        None => Error(Missing(id)),
+    }
+}
+
+fn check_ids(ids: List[u64]) -> Result[(), model.Refusal] {
+    let n = list.len(ids)
+    if n == 0u64 {
+        return Error(Invalid(Ids, "Select at least one incident."))
+    }
+    if n > BATCH_MAX {
+        return Error(Invalid(Ids, "Change at most 25 incidents at once."))
+    }
+    Ok(())
+}
+
+fn apply(old: model.Incident, change: Change, at: u64) -> Result[model.Incident, model.Refusal] {
+    let mut row: model.Incident = clone(old)
+    row.updated_ms = at
+    match change {
+        MoveTo(to) => {
+            if !model.can_move(old.status, to) {
+                return Error(Transition(old.status, to))
+            }
+            row.status = to
+        },
+        Rate(severity) => {
+            row.severity = severity
+        },
+        AssignTo(who) => {
+            model.check_assignee(who)?
+            row.assignee = clone(who)
+        },
+    }
+    Ok(take row)
+}
+
+fn action(change: Change) -> activity.Action {
+    match change {
+        MoveTo(to) => Moved(to),
+        Rate(severity) => Rated(severity),
+        AssignTo(who) => Assigned(clone(who)),
+    }
+}
+
+fn sample(title: String, service: String, summary: String, severity: model.Severity,
+    status: model.Status, assignee: String, restricted: bool) -> (Draft, model.Status) {
+    (Draft(title: string.from(title), service: string.from(service), summary: string.from(summary),
+        severity: severity, assignee: string.from(assignee), restricted: restricted), status)
+}
+
+fn samples() -> List[(Draft, model.Status)] {
+    let mut all: List[(Draft, model.Status)] = list.new()
+    list.push(mut all, sample("Checkout latency above 2 s at p95", "checkout-api",
+        "Card authorisations are queueing behind a slow fraud-score call.", Sev1, Investigating,
+        "Rosa Diaz", false))
+    list.push(mut all, sample("Search index lagging 14 minutes", "search-indexer",
+        "Consumer group rebalanced after the 09:10 deploy and is catching up.", Sev2, Mitigated,
+        "Theo Brandt", false))
+    list.push(mut all, sample("Elevated 502s from the EU edge", "edge-gateway",
+        "One PoP in Frankfurt returns 502 for 3% of requests.", Sev2, Triage, "", false))
+    list.push(mut all, sample("Signing key rotation overdue", "identity",
+        "Production token-signing key is 14 days past its rotation date.", Sev2, Investigating,
+        "Mina Okafor", true))
+    list.push(mut all, sample("Nightly invoice export missed its window", "billing-export",
+        "The 02:00 export finished at 04:40; finance was notified.", Sev3, Resolved, "Theo Brandt",
+        false))
+    list.push(mut all, sample("Suspicious admin logins from new ASN", "identity",
+        "Three admin sign-ins from an unfamiliar network; accounts locked pending review.", Sev1,
+        Triage, "Mina Okafor", true))
+    list.push(mut all, sample("Push notifications delayed on Android", "notify",
+        "FCM batch sender is hitting its quota; retries are backing off.", Sev3, Investigating, "",
+        false))
+    list.push(mut all, sample("Status page copy still says 'degraded'", "status-page",
+        "Cosmetic: the component status was not reset after the last incident.", Sev4, Triage, "",
+        false))
+    all
+}
+
+// One changed incident, published to the activity feed when the write commits.
+pub type Done: send {
+    restricted: bool,
+    entry: activity.Activity,
+}
+
+fn done(id: u64, restricted: bool, title: String, actor: String, kind: activity.Action, at: u64) ->
+    Done {
+    Done(restricted: restricted, entry: activity.Activity(id: id, title: string.from(title),
+        actor: string.from(actor), action: clone(kind), at_ms: at))
+}
+
+fn publish(mut tx: runner.EventTx, changed: List[Done]) -> Result[u32, model.Refusal] {
+    for item in changed {
+        activity.record(mut tx, item.restricted, item.entry)?
+    }
+    let count: u32 = int.narrow(list.len(changed))
+    Ok(count)
+}
+
+fn admin(caller: runner.Caller) -> Result[String, model.Refusal] {
+    if !auth.is_admin(caller) {
+        return Error(Forbidden)
+    }
+    Ok(auth.name(caller))
+}
+
+// The row writes behind each entry. Each takes a plain store.Tx so tests run it directly.
+pub fn create_rows(mut rows: store.Tx, tables: model.Tables, caller: runner.Caller, draft: Draft) ->
+    Result[List[Done], model.Refusal] {
+    let actor = admin(caller)?
+    model.check_title(draft.title)?
+    model.check_service(draft.service)?
+    model.check_summary(draft.summary)?
+    model.check_assignee(draft.assignee)?
+    let at = store.info(mut rows).at
+    let current = store.cell_fetch(rows, tables.next_id) ?=> |_| Store
+    let id = match current {
+        Some(n) => n,
+        None => 1u64,
+    }
+    store.cell_set(mut rows, tables.next_id, id + 1u64) ?=> |_| Store
+    let title = string.from(string.trim_ascii(draft.title))
+    let row = model.Incident(title: clone(title), service: clone(draft.service), summary: clone(
+        draft.summary), severity: draft.severity, status: Triage, assignee: clone(draft.assignee),
+        opened_by: clone(actor), opened_ms: at, updated_ms: at)
+    store.put(mut rows, table_for(tables, draft.restricted), id, row) ?=> |_| Store
+    let mut changed: List[Done] = list.new()
+    list.push(mut changed, done(id, draft.restricted, title, actor, Opened, at))
+    Ok(take changed)
+}
+
+pub fn edit_rows(mut rows: store.Tx, tables: model.Tables, caller: runner.Caller, change: Edit) ->
+    Result[List[Done], model.Refusal] {
+    let actor = admin(caller)?
+    model.check_title(change.title)?
+    model.check_service(change.service)?
+    model.check_summary(change.summary)?
+    model.check_assignee(change.assignee)?
+    let at = store.info(mut rows).at
+    let (was_restricted, take old) = find(rows, tables, change.id)?
+    let title = string.from(string.trim_ascii(change.title))
+    let row = model.Incident(title: clone(title), service: clone(change.service), summary: clone(
+        change.summary), severity: old.severity, status: old.status, assignee: clone(
+        change.assignee), opened_by: clone(old.opened_by), opened_ms: old.opened_ms, updated_ms: at)
+    if was_restricted != change.restricted {
+        let _ = store.delete(mut rows, table_for(tables, was_restricted), change.id) ?=> |_| Store
+    }
+    store.put(mut rows, table_for(tables, change.restricted), change.id, row) ?=> |_| Store
+    let mut changed: List[Done] = list.new()
+    // The event follows the incident's new visibility, so restricting one never leaks it.
+    list.push(mut changed, done(change.id, change.restricted, title, actor, Edited, at))
+    Ok(take changed)
+}
+
+// Applies one change to every listed incident, or to none.
+pub fn triage_rows(mut rows: store.Tx, tables: model.Tables, caller: runner.Caller,
+    request: Triage) -> Result[List[Done], model.Refusal] {
+    let actor = admin(caller)?
+    check_ids(request.ids)?
+    let at = store.info(mut rows).at
+    // Every row is checked before any is written, so a refusal leaves the batch untouched.
+    let mut planned: List[(u64, bool, model.Incident)] = list.new()
+    for id in request.ids {
+        let (restricted, take old) = find(rows, tables, id)?
+        list.push(mut planned, (id, restricted, apply(old, request.change, at)?))
+    }
+    let mut changed: List[Done] = list.new()
+    for (id, restricted, row) in planned {
+        store.put(mut rows, table_for(tables, restricted), id, row) ?=> |_| Store
+        list.push(mut changed, done(id, restricted, row.title, actor, action(request.change), at))
+    }
+    Ok(take changed)
+}
+
+pub fn remove_rows(mut rows: store.Tx, tables: model.Tables, caller: runner.Caller,
+    request: Removal) -> Result[List[Done], model.Refusal] {
+    let actor = admin(caller)?
+    check_ids(request.ids)?
+    let at = store.info(mut rows).at
+    let mut planned: List[(u64, bool, model.Incident)] = list.new()
+    for id in request.ids {
+        let (restricted, take old) = find(rows, tables, id)?
+        list.push(mut planned, (id, restricted, take old))
+    }
+    let mut changed: List[Done] = list.new()
+    for (id, restricted, old) in planned {
+        let _ = store.delete(mut rows, table_for(tables, restricted), id) ?=> |_| Store
+        list.push(mut changed, done(id, restricted, old.title, actor, Removed, at))
+    }
+    Ok(take changed)
+}
+
+// Fills an empty desk with sample incidents. A desk that has ever held one is left alone.
+pub fn seed_rows(mut rows: store.Tx, tables: model.Tables, caller: runner.Caller) -> Result[List[
+    Done], model.Refusal] {
+    let actor = admin(caller)?
+    let mut changed: List[Done] = list.new()
+    let current = store.cell_fetch(rows, tables.next_id) ?=> |_| Store
+    if let Some(_) = current {
+        return Ok(take changed)
+    }
+    let at = store.info(mut rows).at
+    let mut id = 1u64
+    for (draft, status) in samples() {
+        let row = model.Incident(title: clone(draft.title), service: clone(draft.service),
+            summary: clone(draft.summary), severity: draft.severity, status: status,
+            assignee: clone(draft.assignee), opened_by: clone(actor), opened_ms: at, updated_ms: at)
+        store.put(mut rows, table_for(tables, draft.restricted), id, row) ?=> |_| Store
+        list.push(mut changed, done(id, draft.restricted, draft.title, actor, Opened, at))
+        id += 1u64
+    }
+    store.cell_set(mut rows, tables.next_id, id) ?=> |_| Store
+    Ok(take changed)
+}
+
+// The entries. Each runs its row write, then publishes what changed in the same commit.
+pub fn create(mut tx: runner.EventTx, tables: model.Tables, caller: runner.Caller,
+    take draft: Draft) -> Result[u64, model.Refusal] {
+    let changed = runner.with_rows(mut tx, scoped fn(mut rows: store.Tx) -> Result[List[Done],
+        model.Refusal] {
+        create_rows(mut rows, tables, caller, draft)
+    })?
+    let _ = publish(mut tx, changed)?
+    let Some(first) = list.get(changed, 0u64) else {
+        return Error(Store)
+    }
+    Ok(first.entry.id)
+}
+
+pub fn edit(mut tx: runner.EventTx, tables: model.Tables, caller: runner.Caller,
+    take change: Edit) -> Result[u64, model.Refusal] {
+    let changed = runner.with_rows(mut tx, scoped fn(mut rows: store.Tx) -> Result[List[Done],
+        model.Refusal] {
+        edit_rows(mut rows, tables, caller, change)
+    })?
+    let _ = publish(mut tx, changed)?
+    Ok(change.id)
+}
+
+pub fn triage(mut tx: runner.EventTx, tables: model.Tables, caller: runner.Caller,
+    take request: Triage) -> Result[u32, model.Refusal] {
+    let changed = runner.with_rows(mut tx, scoped fn(mut rows: store.Tx) -> Result[List[Done],
+        model.Refusal] {
+        triage_rows(mut rows, tables, caller, request)
+    })?
+    publish(mut tx, changed)
+}
+
+pub fn remove(mut tx: runner.EventTx, tables: model.Tables, caller: runner.Caller,
+    take request: Removal) -> Result[u32, model.Refusal] {
+    let changed = runner.with_rows(mut tx, scoped fn(mut rows: store.Tx) -> Result[List[Done],
+        model.Refusal] {
+        remove_rows(mut rows, tables, caller, request)
+    })?
+    publish(mut tx, changed)
+}
+
+pub fn seed(mut tx: runner.EventTx, tables: model.Tables, caller: runner.Caller, take _input: ()) ->
+    Result[u32, model.Refusal] {
+    let changed = runner.with_rows(mut tx, scoped fn(mut rows: store.Tx) -> Result[List[Done],
+        model.Refusal] {
+        seed_rows(mut rows, tables, caller)
+    })?
+    publish(mut tx, changed)
+}

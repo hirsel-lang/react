@@ -1,0 +1,33 @@
+// Opens the generated client against the Place that served this page.
+import { openPlace, type Place } from '@hirsel/react';
+import { Client } from '#sdk/client.js';
+import { bind, identity, kind, want } from '#sdk/entries.js';
+import { Frame } from '#sdk/frame.js';
+import { MemoryStorage } from '#sdk/memory.js';
+
+export type Api = ReturnType<typeof bind>;
+export type DeskPlace = Place<Client, Api>;
+
+export function connect(credential: Uint8Array): Promise<DeskPlace> {
+	return openPlace({
+		open: (hooks) =>
+			Client.open({
+				...hooks,
+				frame: Frame,
+				wants: want,
+				kinds: kind,
+				identity,
+				// Each tab keeps its own call log; a reload starts a fresh session.
+				storage: new MemoryStorage(),
+				credential: async () => credential
+			}),
+		bind
+	});
+}
+
+/** A one-off guest identity, enough to call `auth.sign_in` and nothing else. */
+export function guestCredential(): Uint8Array {
+	const nonce = crypto.getRandomValues(new Uint8Array(16));
+	const hex = Array.from(nonce, (b) => b.toString(16).padStart(2, '0')).join('');
+	return new TextEncoder().encode(`guest:${hex}`);
+}

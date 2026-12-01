@@ -1,0 +1,122 @@
+// The incident record, its validation and the Store schema.
+pub type Severity: codec + key + send = Sev1 | Sev2 | Sev3 | Sev4
+
+pub type Status: codec + key + send = Triage | Investigating | Mitigated | Resolved
+
+pub type Incident: codec + send {
+    title: String,
+    service: String,
+    summary: String,
+    severity: Severity,
+    status: Status,
+    assignee: String,
+    opened_by: String,
+    opened_ms: u64,
+    updated_ms: u64,
+}
+
+// Restricted incidents live in their own table, so a Viewer's board never covers them.
+pub type Tables: shareable + send {
+    incidents: store.Table[u64, Incident],
+    restricted: store.Table[u64, Incident],
+    next_id: store.Cell[u64],
+}
+
+pub fn schema(mut declaration: store.Declare) -> Result[Tables, store.Error] {
+    let row: std.codec.Codec[Incident] = std.codec.of()
+    let open = store.declare_table(mut declaration, "incidents", std.codec.key_u64(), row)?
+    let hidden: std.codec.Codec[Incident] = std.codec.of()
+    let closed = store.declare_table(mut declaration, "restricted", std.codec.key_u64(), hidden)?
+    let counter: std.codec.Codec[u64] = std.codec.of()
+    let next_id = store.declare_cell(mut declaration, "next_id", counter)?
+    Ok(Tables(incidents: store.finish(mut declaration, take open)?, restricted: store.finish(
+        mut declaration, take closed)?, next_id: next_id))
+}
+
+pub fn incidents_table(tables: Tables) -> store.Table[u64, Incident] {
+    clone(tables.incidents)
+}
+
+pub fn restricted_table(tables: Tables) -> store.Table[u64, Incident] {
+    clone(tables.restricted)
+}
+
+// A field the server refused, named as the form names it.
+pub type Field: codec + send = Title | Service | Summary | Assignee | Ids
+
+pub type Refusal: codec + send = Forbidden | Missing(u64) | Invalid(Field, String) | Transition(
+    Status, Status) | Store
+
+const TITLE_MAX: u64 = 120u64
+
+const SERVICE_MAX: u64 = 48u64
+
+const SUMMARY_MAX: u64 = 2000u64
+
+const ASSIGNEE_MAX: u64 = 48u64
+
+pub fn check_title(title: String) -> Result[(), Refusal] {
+    let size = string.byte_len(string.trim_ascii(title))
+    if size == 0u64 {
+        return Error(Invalid(Title, "A title is required."))
+    }
+    if string.byte_len(title) > TITLE_MAX {
+        return Error(Invalid(Title, "Keep the title under 120 characters."))
+    }
+    Ok(())
+}
+
+pub fn check_service(service: String) -> Result[(), Refusal] {
+    let size = string.byte_len(service)
+    if size == 0u64 {
+        return Error(Invalid(Service, "Name the affected service."))
+    }
+    if size > SERVICE_MAX {
+        return Error(Invalid(Service, "Service names are at most 48 characters."))
+    }
+    for b in string.as_bytes(service) {
+        let lower = b >= 0x61u8 && b <= 0x7au8
+        let digit = b >= 0x30u8 && b <= 0x39u8
+        if !lower && !digit && b != 0x2du8 {
+            return Error(Invalid(Service, "Use lowercase letters, digits and hyphens."))
+        }
+    }
+    Ok(())
+}
+
+pub fn check_summary(summary: String) -> Result[(), Refusal] {
+    if string.byte_len(summary) > SUMMARY_MAX {
+        return Error(Invalid(Summary, "Summaries are at most 2,000 characters."))
+    }
+    Ok(())
+}
+
+pub fn check_assignee(assignee: String) -> Result[(), Refusal] {
+    if string.byte_len(assignee) > ASSIGNEE_MAX {
+        return Error(Invalid(Assignee, "Assignee names are at most 48 characters."))
+    }
+    Ok(())
+}
+
+fn rank(s: Status) -> u8 {
+    match s {
+        Triage => 0u8,
+        Investigating => 1u8,
+        Mitigated => 2u8,
+        Resolved => 3u8,
+    }
+}
+
+// Work moves forward, and only Mitigated or Resolved work may reopen to Investigating.
+// Nothing returns to Triage.
+pub fn can_move(from: Status, to: Status) -> bool {
+    let a = rank(from)
+    let b = rank(to)
+    if a == b {
+        return true
+    }
+    if b > a {
+        return true
+    }
+    b == 1u8
+}

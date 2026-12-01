@@ -1,0 +1,36 @@
+pkg_v1.Package(
+    name: "hirsel.ai/signaldesk",
+    version: "0.1.0",
+    charge: ChargeV1,
+    sources: [
+        ("src/main.hirsel", "main"),
+        ("src/model.hirsel", "model"),
+        ("src/auth.hirsel", "auth"),
+        ("src/incidents.hirsel", "incidents"),
+        ("src/activity.hirsel", "activity"),
+        ("src/desk.hirsel", "desk"),
+        ("src/site.hirsel", "site"),
+    ],
+    dependencies: [
+        ("std", Toolchain(package: "std", major: 1, authority: [])),
+        ("store", Toolchain(package: "store", major: 1, authority: [])),
+        ("runner", Toolchain(package: "runner", major: 1, authority: [])),
+        ("jwtbind", Toolchain(package: "jwtbind", major: 1, authority: [])),
+    ],
+    build: Some(Build(root_limit: Some(1610612736))),
+    program: Some(Program(
+        exports: Some([("replay", Export(role: Replay, function: "replay"))]),
+        grants: Some([
+            Dir(".data"),
+            Dir("web/dist"),
+            Clock,
+            Random,
+            Tasks,
+            Process,
+            Stderr,
+            Net(Listen(cidr: "127.0.0.1/32", first_port: 0, last_port: 65535)),
+        ]),
+    )),
+    tests: Some(Tests(sources: [("src/tests.hirsel", "main")], root_limit: Some(268435456),
+        grants: [Clock, Random], runs: [])),
+)
