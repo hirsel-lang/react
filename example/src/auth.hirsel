@@ -118,10 +118,7 @@ pub fn valid_name(who: String) -> bool {
         return false
     }
     for b in string.as_bytes(who) {
-        let upper = b >= 0x41u8 && b <= 0x5au8
-        let lower = b >= 0x61u8 && b <= 0x7au8
-        let digit = b >= 0x30u8 && b <= 0x39u8
-        if !upper && !lower && !digit && b != 0x20u8 && b != 0x2du8 && b != 0x2eu8 {
+        if !int.is_ascii_alpha(b) && !int.is_ascii_digit(b) && b != b' ' && b != b'-' && b != b'.' {
             return false
         }
     }
@@ -136,16 +133,15 @@ pub fn passcode_matches(role: Role, passcode: String) -> bool {
 }
 
 fn claims(subject: String, exp: u64) -> String {
-    let mut out = string.from("{\"iss\":\"")
-    string.push(mut out, ISS)
-    string.push(mut out, "\",\"aud\":\"")
-    string.push(mut out, AUD)
-    string.push(mut out, "\",\"sub\":\"")
-    string.push(mut out, subject)
-    string.push(mut out, "\",\"exp\":")
-    string.push_u64(mut out, exp)
-    string.push(mut out, "}")
-    out
+    let mut out = string.new()
+    std.json.object(std.json.Writer(pretty: false), mut out, 0, scoped fn(w: std.json.Writer,
+        mut body: String, mut fields: std.json.Items) {
+        std.json.field_string(w, mut body, mut fields, "iss", ISS)
+        std.json.field_string(w, mut body, mut fields, "aud", AUD)
+        std.json.field_string(w, mut body, mut fields, "sub", subject)
+        std.json.field_u64(w, mut body, mut fields, "exp", exp)
+    })
+    take out
 }
 
 pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Result[Result[Session,

@@ -1,6 +1,5 @@
 // Incident notes as a compute machine: the lines stay in the Wasm instance between calls, so
 // an edit moves only the edit across the boundary, and a view moves only the lines it shows.
-
 pub type Notes {
     lines: List[String]
 }
@@ -22,12 +21,7 @@ pub fn apply(mut notes: Notes, take edit: Edit) -> Result[u64, EditIssue] {
             if at > n {
                 return Error(OutOfRange(at))
             }
-            list.push(mut notes.lines, take text)
-            let mut i = n
-            while i > at {
-                list.swap(mut notes.lines, i - 1, i)
-                i = i - 1
-            }
+            list.insert(mut notes.lines, at, take text)
         },
         Replace(at, text) => {
             if at >= n {
@@ -39,12 +33,7 @@ pub fn apply(mut notes: Notes, take edit: Edit) -> Result[u64, EditIssue] {
             if at >= n {
                 return Error(OutOfRange(at))
             }
-            let mut i = at
-            while i + 1 < n {
-                list.swap(mut notes.lines, i, i + 1)
-                i = i + 1
-            }
-            let _ = list.pop(mut notes.lines)
+            let _ = list.remove(mut notes.lines, at)
         },
     }
     Ok(list.len(notes.lines))
@@ -52,15 +41,11 @@ pub fn apply(mut notes: Notes, take edit: Edit) -> Result[u64, EditIssue] {
 
 // The lines `from` up to `from + size`, cut at the end.
 pub fn window(notes: Notes, from: u64, size: u64) -> List[String] {
-    let n = list.len(notes.lines)
-    let mut out: List[String] = list.new()
-    let mut i = from
-    while i < n && i < from + size {
-        match list.get(notes.lines, i) {
-            Some(line) => list.push(mut out, clone(line)),
-            None => {},
-        }
-        i = i + 1
+    let available = int.saturating_sub(list.len(notes.lines), from)
+    let shown = order.min(size, available)
+    let mut out: List[String] = list.with_capacity(shown)
+    for i in from .. from + shown {
+        list.push(mut out, clone(notes.lines[i]))
     }
     take out
 }

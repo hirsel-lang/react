@@ -38,12 +38,10 @@ notes/                      the incident notes compute machine (Wasm32, runs in 
 
 ## Run it
 
-You need Node 22 or newer and the Hirsel toolchain (v0.4.2-pre or newer; `notes/` needs compute
-ABI v2, which ships in the release after v0.4.2-pre):
+Use Node 22 or newer to build the browser assets. Use a Hirsel toolchain with
+Wire 9 and package content v5, such as a toolchain built from [`1c9bd587`].
 
-```sh
-curl -fsSL https://hirsel.ai/install.sh | HIRSEL_VERSION=v0.4.2-pre sh
-```
+[`1c9bd587`]: https://github.com/hirsel-lang/hirsel/commit/1c9bd587b9a16b32985b4675dc85776f6b691345
 
 ### Production: one Place, one port
 

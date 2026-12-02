@@ -4,7 +4,7 @@ pkg_v1.Package(
     min_hirsel: "0.4.4",
     charge: ChargeV1,
     sources: [("src/notes.hirsel", "notes")],
-    dependencies: [],
+    dependencies: [("std", Toolchain(package: "std", major: 1, authority: []))],
     compute_exports: Some(["notes.open", "notes.apply", "notes.window", "notes.count"]),
     compute_state: Some("notes.Notes"),
 )

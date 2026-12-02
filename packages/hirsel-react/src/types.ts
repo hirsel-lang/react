@@ -25,6 +25,8 @@ export type ConnectionState =
 	| 'Fenced'
 	| 'StorageUnavailable'
 	| 'SubjectTooLong'
+	| 'Behind'
+	| 'BookmarkReset'
 	| 'Closed';
 
 export interface SubscriptionLike {
