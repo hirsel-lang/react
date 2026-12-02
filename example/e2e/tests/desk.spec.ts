@@ -85,8 +85,10 @@ test.describe.serial('SignalDesk on one Place', () => {
 		});
 	});
 
+	// Whichever tests ran, no page logged a console error or threw.
 	test.afterAll(async () => {
 		for (const context of contexts) await context.close();
+		expect(problems).toEqual([]);
 	});
 
 	test('a wrong passcode is refused in the domain’s words', async () => {
@@ -296,9 +298,5 @@ test.describe.serial('SignalDesk on one Place', () => {
 		await expect(html).toHaveClass(dark ? /^(?!.*\bdark\b)/ : /\bdark\b/);
 		await rosa.getByTestId('theme-toggle').click();
 		await expect(html).toHaveClass(dark ? /\bdark\b/ : /^(?!.*\bdark\b)/);
-	});
-
-	test('no page logged an error', () => {
-		expect(problems).toEqual([]);
 	});
 });

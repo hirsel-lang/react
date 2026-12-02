@@ -1,10 +1,11 @@
-// Screenshots for review, written outside the repo. Runs only when SHOTS_DIR is set.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+// Screenshots for review, written to SHOTS_DIR outside the repo, against the Place at
+// SIGNALDESK_URL (default http://127.0.0.1:7900): `SHOTS_DIR=/tmp/shots npm run shots`.
+import { chromium, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { join } from 'node:path';
 
 const dir = process.env.SHOTS_DIR;
-
-test.skip(!dir, 'set SHOTS_DIR to write screenshots');
+if (!dir) throw new Error('set SHOTS_DIR to the directory for the screenshots');
+const baseURL = process.env.SIGNALDESK_URL ?? 'http://127.0.0.1:7900';
 
 async function signIn(page: Page, operator = 'Rosa Diaz') {
 	await page.goto('/');
@@ -18,7 +19,7 @@ async function signIn(page: Page, operator = 'Rosa Diaz') {
 
 /** Events are live only, so a second admin makes a few real changes for the feed to show. */
 async function activity(browser: Browser, page: Page) {
-	const context = await browser.newContext();
+	const context = await browser.newContext({ baseURL });
 	const mina = await context.newPage();
 	await signIn(mina, 'Mina Okafor');
 	const ids = await mina.getByTestId('incident-row').evaluateAll((rows) => rows.slice(0, 3).map((r) => r.getAttribute('data-id')));
@@ -38,37 +39,29 @@ async function activity(browser: Browser, page: Page) {
 	return context;
 }
 
-for (const scheme of ['light', 'dark'] as const) {
-	test(`desktop ${scheme}`, async ({ browser }) => {
-		const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme });
-		const page = await context.newPage();
-		await page.goto('/');
-		await page.screenshot({ path: join(dir!, `sign-in-1280-${scheme}.png`) });
-		await signIn(page);
-		const other = await activity(browser, page);
-		await page.screenshot({ path: join(dir!, `desk-1280-${scheme}.png`) });
-		await page.getByTestId('incident-link').first().click();
-		await expect(page.getByTestId('sheet-title')).toBeVisible();
-		await page.waitForTimeout(400); // let the sheet finish sliding in
-		await page.screenshot({ path: join(dir!, `incident-1280-${scheme}.png`) });
-		await other.close();
-		await context.close();
-	});
-}
-
-test('phone light', async ({ browser }) => {
-	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', isMobile: true, hasTouch: true });
+async function shoot(browser: Browser, options: BrowserContextOptions, suffix: string, full: boolean) {
+	const context = await browser.newContext({ baseURL, ...options });
 	const page = await context.newPage();
 	await page.goto('/');
-	await page.screenshot({ path: join(dir!, 'sign-in-390.png') });
+	await page.screenshot({ path: join(dir!, `sign-in-${suffix}.png`) });
 	await signIn(page);
 	const other = await activity(browser, page);
-	await page.screenshot({ path: join(dir!, 'desk-390.png') });
-	await page.screenshot({ path: join(dir!, 'desk-390-full.png'), fullPage: true });
+	await page.screenshot({ path: join(dir!, `desk-${suffix}.png`) });
+	if (full) await page.screenshot({ path: join(dir!, `desk-${suffix}-full.png`), fullPage: true });
 	await page.getByTestId('incident-link').first().click();
 	await expect(page.getByTestId('sheet-title')).toBeVisible();
-	await page.waitForTimeout(400);
-	await page.screenshot({ path: join(dir!, 'incident-390.png') });
+	await page.waitForTimeout(400); // let the sheet finish sliding in
+	await page.screenshot({ path: join(dir!, `incident-${suffix}.png`) });
 	await other.close();
 	await context.close();
-});
+}
+
+const browser = await chromium.launch();
+try {
+	for (const scheme of ['light', 'dark'] as const) {
+		await shoot(browser, { viewport: { width: 1280, height: 800 }, colorScheme: scheme }, `1280-${scheme}`, false);
+	}
+	await shoot(browser, { viewport: { width: 390, height: 844 }, colorScheme: 'light', isMobile: true, hasTouch: true }, '390', true);
+} finally {
+	await browser.close();
+}

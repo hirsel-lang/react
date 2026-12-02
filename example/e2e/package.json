@@ -4,6 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"test": "playwright test",
+		"shots": "node shots.ts",
 		"check": "tsc --noEmit -p tsconfig.json"
 	},
 	"devDependencies": {

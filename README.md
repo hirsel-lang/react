@@ -141,7 +141,8 @@ Place and Store. It covers:
 - Notes edited through the compute machine.
 - Zero console errors.
 
-Set `SIGNALDESK_URL` to test another address, and `SHOTS_DIR` to also save screenshots.
+Set `SIGNALDESK_URL` to test another address. `SHOTS_DIR=/tmp/shots npm run shots -w signaldesk-e2e`
+saves review screenshots of the same Place.
 
 ## License
 
