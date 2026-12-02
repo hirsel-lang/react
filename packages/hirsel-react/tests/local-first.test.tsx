@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readyOr, useLive } from '../src/live.js';
 import { settle } from '../src/outcome.js';
 import { openPlace, PlaceProvider, useOutbox, usePlace } from '../src/place.js';
@@ -72,6 +72,33 @@ describe('useOutbox', () => {
 		await act(() => box!.acknowledge(ids[0]!));
 		expect(seen().failed).toEqual([]);
 	});
+});
+
+it('keeps an intent pending after argument decoding fails and omits calls without a queue', async () => {
+	const db = database(new Map(), 'pending-contract');
+	const client = offlineClient(db);
+	const decode = vi.spyOn(client, 'decodeIntent').mockImplementation(() => {
+		throw new TypeError('argument decode failed');
+	});
+	const place = await openPlace({ open: async () => client, bind: (sdk) => sdk, signals: () => plainView });
+	let box: ReturnType<typeof useOutbox> | undefined;
+	function Outbox() {
+		box = useOutbox();
+		return null;
+	}
+	render(<PlaceProvider place={place}><Outbox /></PlaceProvider>);
+	act(() => void client.add('ephemeral', ''));
+	expect(box!.pending).toEqual([]);
+	expect(decode).not.toHaveBeenCalled();
+	let intent = 0n;
+	act(() => { intent = client.add('durable'); });
+	expect(box!.pending).toEqual([{ intent, queue: 'default', order: intent, entry: undefined, args: undefined, phase: 'Queued' }]);
+	act(() => client.settle(intent, { tag: 'LocalRefusal', value: 'Deadline' }));
+	expect(box!.pending).toEqual([]);
+	expect(box!.failed.map(({ intent, outcome }) => ({ intent, outcome }))).toEqual([
+		{ intent, outcome: { tag: 'LocalRefusal', value: 'Deadline' } }
+	]);
+	await act(() => place.close());
 });
 
 describe('two Places on one page', () => {

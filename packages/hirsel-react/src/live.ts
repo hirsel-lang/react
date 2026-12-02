@@ -11,33 +11,71 @@ export interface LiveSnapshot<S> {
 	readonly version: number;
 	/** Why the Place ended the subscription, if it did. */
 	readonly ended: SubscriptionEnd | undefined;
+	/** Opens a fresh subscription for this key after a handle-specific end. */
+	readonly retry: () => void;
 }
 
 /** Opens one SDK subscription: `() => api.subscribeDecoded.x.y(args)`. */
 export type OpenLive<S> = () => S;
 
-const CLOSED: LiveSnapshot<never> = Object.freeze({ handle: undefined, version: 0, ended: undefined });
+const CLOSED: LiveSnapshot<never> = Object.freeze({
+	handle: undefined, version: 0, ended: undefined, retry: () => {}
+});
 
 function opener<S extends SubscriptionLike>(place: Place<ClientLike, unknown>, open: OpenLive<S>): Opener<LiveSnapshot<S>> {
 	return (notify) => {
-		let sub: S | undefined;
-		let stop = () => {};
+		let dispose = () => {};
+		let retryable = false;
 		const resource = {
 			snapshot: CLOSED as LiveSnapshot<S>,
-			close: () => {
-				stop();
-				sub?.unsubscribe();
-			}
+			close: () => dispose()
 		};
-		const bump = (ended: SubscriptionEnd | undefined) => {
-			if (!sub) return; // a change delivered while tracking starts is in the first snapshot
-			resource.snapshot = Object.freeze({ handle: sub, version: resource.snapshot.version + 1, ended });
+		const retry = () => {
+			if (!retryable) return;
+			dispose();
+			start();
 			notify();
 		};
-		// Tracked through the Place's view, so registered previews show in it.
-		sub = place.view.track(open(), () => bump(resource.snapshot.ended)) as S;
-		stop = place.route(sub.id, { ended: (reason) => bump(reason) });
-		resource.snapshot = Object.freeze({ handle: sub, version: 1, ended: undefined });
+		const start = () => {
+			let active = true;
+			let sub: S | undefined;
+			let ended = place.sessionEnd;
+			retryable = false;
+			const publish = () => {
+				resource.snapshot = Object.freeze({ handle: sub, version: resource.snapshot.version + 1, ended, retry });
+			};
+			const raw = open();
+			const stop = place.route(raw.id, {
+				ended: (reason, handleEnded) => {
+					if (!active) return;
+					ended = reason;
+					retryable = handleEnded;
+					if (sub) {
+						publish();
+						notify();
+					}
+				}
+			});
+			dispose = () => {
+				active = false;
+				retryable = false;
+				stop();
+				(sub ?? raw).unsubscribe();
+			};
+			try {
+				// The SDK view reconciles committed images and pending previews.
+				sub = place.view.track(raw, () => {
+					if (!active || !sub) return;
+					publish();
+					notify();
+				}) as S;
+			} catch (error) {
+				dispose();
+				throw error;
+			}
+			publish();
+		};
+		start();
 		return resource;
 	};
 }

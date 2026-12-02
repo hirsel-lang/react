@@ -34,7 +34,9 @@ function opener<P>(place: Place<ClientLike, unknown>, open: OpenFeed, keep: numb
 			ended: (reason) => update({ ended: reason })
 		});
 		const resource = {
-			snapshot: EMPTY as FeedSnapshot<P>,
+			snapshot: (place.sessionEnd
+				? Object.freeze({ entries: Object.freeze([]), gaps: 0, ended: place.sessionEnd })
+				: EMPTY) as FeedSnapshot<P>,
 			close: () => {
 				stop();
 				sub.unsubscribe();

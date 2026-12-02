@@ -37,7 +37,7 @@ export interface SubscriptionLike {
 }
 
 /** Why the Place ended a subscription. */
-export type SubscriptionEnd = { tag: string };
+export type SubscriptionEnd = { readonly tag: string; readonly value?: unknown };
 
 export interface Occurrence<P> {
 	readonly version: bigint;

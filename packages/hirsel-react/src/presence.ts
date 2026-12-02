@@ -55,7 +55,12 @@ function opener<S, M>(
 		});
 		resource.room = room;
 		stop = place.route(room.id, { ended: (reason) => update({ ended: reason }) });
-		resource.snapshot = Object.freeze({ ...resource.snapshot, peers: new Map(room.peers()), self: room.self });
+		resource.snapshot = Object.freeze({
+			...resource.snapshot,
+			peers: new Map(room.peers()),
+			self: room.self,
+			ended: place.sessionEnd
+		});
 		if (remembered !== undefined) room.set(remembered);
 		return resource;
 	};

@@ -254,3 +254,39 @@ describe('useAction', () => {
 		expect(action!.busy).toBe(false);
 	});
 });
+
+it('reports view ends before the first image and shares a retry with all readers', () => {
+	const closed = vi.fn();
+	let nextId = 0;
+	const open = () => {
+		const id = ++nextId;
+		return { id, current: () => false, unsubscribe: () => closed(id) };
+	};
+	function Reader() {
+		const live = useLive('retry', open);
+		return <button onClick={live.retry}>{live.ended?.tag ?? 'Waiting'}:{live.handle?.id}</button>;
+	}
+	const screen = render(wrap(<><Reader /><Reader /></>));
+	act(() => client.emit({ tag: 'Ended', handle: 1, reason: { tag: 'Refused', value: { tag: 'NotAllowed' } }, fates: [] }));
+	expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Refused:1', 'Refused:1']);
+	act(() => {
+		screen.getAllByRole('button').forEach((button) => button.click());
+		client.emit({ tag: 'Ended', handle: 1, reason: { tag: 'Abandoned' }, fates: [] });
+	});
+	expect(nextId).toBe(2);
+	expect(closed).toHaveBeenCalledExactlyOnceWith(1);
+	expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Waiting:2', 'Waiting:2']);
+	act(() => client.emit({ tag: 'Ended', reason: 'StorageUnavailable', fates: [] }));
+	act(() => screen.getAllByRole('button')[0]!.click());
+	expect(nextId).toBe(2);
+	expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['StorageUnavailable:2', 'StorageUnavailable:2']);
+	function LateReader() {
+		const live = useLive('after-session-end', open);
+		return <button onClick={live.retry}>{live.ended?.tag ?? 'Waiting'}:{live.handle?.id}</button>;
+	}
+	const late = render(wrap(<LateReader />));
+	const lateButton = late.container.querySelector('button')!;
+	expect(lateButton.textContent).toBe('StorageUnavailable:3');
+	act(() => lateButton.click());
+	expect(nextId).toBe(3);
+});

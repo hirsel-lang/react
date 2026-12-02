@@ -60,8 +60,13 @@ a queue or an image. Each `PlaceProvider` gives its subtree its own Place.
 const open = () => api.subscribeDecoded.incidents.board(undefined);
 
 const rows = useLive('board', open, (sub) => readyOr(sub.rows('incidents'), []));
-const live = useLive('board', open);   // { handle, version, ended }
+const live = useLive('board', open);   // { handle, version, ended, retry }
 ```
+
+Read `live.ended` to show the SDK's end reason even if the view never received
+an image. Call `live.retry()` after a subscription ends to open a fresh handle
+for every reader of that key. A session-wide end requires reopening the Place.
+The selector overload returns only the selected value.
 
 Every `useLive` tracks its subscription through the Place's `signals` view, so registered
 previews show in it from the calling tick. With a selector, the hook returns what the selector
@@ -69,6 +74,10 @@ picks and re-renders only when that value changes. The default comparison is `Ob
 `shallowEqual` for selectors that build a new array. Without a selector, it returns the snapshot:
 `handle` (the open subscription), `version` (bumped on each change) and `ended` (why the Place
 ended it). A restored image reads as `Ready` with `current()` false until the Place repairs it.
+
+Supply `onError` when constructing the SDK's `signals(client, { previews, onError })`
+to observe preview faults. The SDK discards a failed preview's edits. Its
+queued call still appears in the outbox until the SDK reports its outcome.
 
 The first `open` mounted for a key is the one that runs; later closures with the same key join
 that subscription.

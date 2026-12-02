@@ -7,7 +7,7 @@ import type { ConnectionState, Occurrence, PublicationLike, SignalsLike, Subscri
 export interface Route {
 	event?(occurrence: Occurrence<unknown>): void;
 	gap?(after: bigint | undefined): void;
-	ended(reason: SubscriptionEnd): void;
+	ended(reason: SubscriptionEnd, handleEnded: boolean): void;
 }
 
 /** What the adapter hands the app's `open`; spread it into `Client.open`. */
@@ -78,6 +78,7 @@ export class Place<C extends ClientLike, Api> {
 	#stops: (() => void)[] = [];
 	readonly #routes = new Map<number, Set<Route>>();
 	#closed = false;
+	#sessionEnd: SubscriptionEnd | undefined;
 
 	/** @internal Use `openPlace`. */
 	constructor(graceMs = 80) {
@@ -124,6 +125,11 @@ export class Place<C extends ClientLike, Api> {
 		return () => this.#listeners.delete(listener);
 	};
 
+	/** @internal The SDK's terminal session publication, if one has arrived. */
+	get sessionEnd(): SubscriptionEnd | undefined {
+		return this.#sessionEnd;
+	}
+
 	/** @internal Delivers the publications for handle `id` to `route` until the returned stop. */
 	route(id: number, route: Route): () => void {
 		let routes = this.#routes.get(id);
@@ -149,8 +155,10 @@ export class Place<C extends ClientLike, Api> {
 			case 'Ended': {
 				const reason = typeof unit.reason === 'string' ? { tag: unit.reason } : unit.reason;
 				// An end without a handle ends the whole session, so every subscription with it.
+				const handleEnded = unit.handle !== undefined;
+				if (!handleEnded) this.#sessionEnd = reason;
 				const ids = unit.handle === undefined ? [...this.#routes.keys()] : [unit.handle];
-				for (const id of ids) each(id, (route) => route.ended(reason));
+				for (const id of ids) each(id, (route) => route.ended(reason, handleEnded));
 				break;
 			}
 		}
