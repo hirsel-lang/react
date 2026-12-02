@@ -114,7 +114,7 @@ export class OutboxStore {
 			client.observeIntents(refresh),
 			// A Fate moves an intent out of `pending`; a Caller change swaps the whole list.
 			client.observe((unit) => {
-				if (unit.tag === 'Room') return;
+				if (unit.tag === 'Room' || unit.tag === 'Latest') return;
 				if (unit.fates.length > 0 || (unit.tag === 'Gap' && unit.scopeChanged)) refresh();
 			}),
 			client.observeState(refresh)

@@ -42,7 +42,7 @@ pub type Issuer: send {
     random: Random,
 }
 
-pub type Grant: send = Verify(jwtbind.Grant) | Issue(Issuer)
+pub type Grant: send = Verify(jwtbind.MacGrant) | Issue(Issuer)
 
 // Who a bound Caller is, as every entry sees it.
 pub type Operator = Guest | Signed(Role, String)
@@ -100,15 +100,16 @@ pub fn guest_credential(credential: Bytes) -> bool {
     true
 }
 
-pub fn bind(grant: Grant, credential: Bytes) -> Result[runner.BoundCaller, runner.BindRefusal] {
+pub fn bind(grant: Grant, credential: Bytes) -> Result[runner.BindAnswer[runner.BoundCaller],
+    runner.BindRefusal] {
     if guest_credential(credential) {
-        return Ok(runner.BoundCaller(caller: store.Caller(issuer: GUEST, subject: clone(
-            credential)), expires_at_ms: None))
+        return Ok(Named(runner.BoundCaller(caller: store.Caller(issuer: GUEST, subject: clone(
+            credential)), expires_at_ms: None)))
     }
     let Verify(jwt) = view grant else {
         return Error(Rejected)
     }
-    jwtbind.bind(jwt, credential)
+    jwtbind.bind_mac(jwt, credential)
 }
 
 pub fn valid_name(who: String) -> bool {
@@ -178,7 +179,7 @@ pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Res
 
 pub fn share(grant: Grant) -> Grant {
     match view grant {
-        Verify(jwt) => Verify(jwtbind.share(jwt)),
+        Verify(jwt) => Verify(jwtbind.share_mac(jwt)),
         Issue(issuer) => Issue(Issuer(key: secret.share(issuer.key), clock: issuer.clock,
             random: issuer.random)),
     }
@@ -201,12 +202,11 @@ pub fn place_keys(random: Random) -> Keys {
     Keys(sign: take sign, verify: take verify)
 }
 
-pub fn verifier(key: Secret, clock: Clock, random: Random, tasks: Tasks) ->
-    jwtbind.Verifier waits {
+pub fn verifier(key: Secret, clock: Clock) -> jwtbind.MacVerifier {
     let mut issuer = jwtbind.issuer_defaults(string.from(ISS), string.from(AUD), SIGNED,
         std.jwt.allow(Hs256))
     issuer.max_life_s = TOKEN_LIFE_S
     let mut macs: List[jwtbind.MacKey] = list.new()
     list.push(mut macs, jwtbind.MacKey(kid: string.from(KID), key: secret.share(key)))
-    result.unwrap(jwtbind.verifier(take issuer, Mac(take macs), System, clock, random, tasks))
+    result.unwrap(jwtbind.mac_verifier(take issuer, take macs, clock))
 }

@@ -38,9 +38,9 @@ fn mint(seed: auth.Grant, _tables: model.Tables, _input: ()) -> Result[auth.Gran
     Ok(auth.share(seed))
 }
 
-fn grants(take key: Secret, verifier: jwtbind.Verifier, clock: Clock, random: Random) ->
+fn grants(take key: Secret, verifier: jwtbind.MacVerifier, clock: Clock, random: Random) ->
     runner.Grants[auth.Grant, model.Tables, auth.Grant] {
-    let verify: auth.Grant = Verify(jwtbind.grant(verifier))
+    let verify: auth.Grant = Verify(jwtbind.mac_grant(verifier))
     let issue: auth.Grant = Issue(auth.Issuer(key: take key, clock: clock, random: random))
     let for_bind = runner.Mint(seed: take verify, mint: mint, mint_bytes: 65536u64,
         mint_steps: runner.DEFAULT_STEPS)
@@ -67,7 +67,7 @@ fn serving_args(a: Args) -> Result[Serving, Exit] {
     let mut i = 0u64
     while i < args.len(a) {
         let name = option.unwrap(args.get(a, i))
-        if name == "--hirsel-install" || string.starts_with(name, "--hirsel-activation=") {
+        if runner.is_selection_arg(name) {
             i += 1u64
             continue
         }
@@ -95,7 +95,7 @@ fn serving_args(a: Args) -> Result[Serving, Exit] {
         i += 2u64
     }
     // The page the Place serves itself, by either loopback name.
-    for host in ["http://127.0.0.1:", "http://localhost:"] {
+    for host in["http://127.0.0.1:", "http://localhost:"] {
         let mut origin = string.from(host)
         string.push_u64(mut origin, (int.widen(address.port) : u64))
         list.push(mut origins, take origin)
@@ -108,38 +108,52 @@ pub fn replay() -> runner.ReplayEntry[auth.Grant, model.Tables] {
 }
 
 pub fn main(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tasks, args: Args,
-    process: Process, errors: Stderr) -> Result[(), Exit] waits {
+    process: Process, errors: Stderr, telemetry: Telemetry) -> Result[(), Exit] waits {
     runner.main(args, process, errors, tasks, clock, code.describe(register), code.describe(
-        model.schema), scoped fn() -> Result[runner.PlaceConfig[auth.Grant, model.Tables,
-        auth.Grant], runner.MainError] waits {
-        configuration(data, web, net, clock, random, tasks, args)
-    }, scoped fn(take config: runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant],
-        take stop: Receiver[()]) -> Result[runner.Ended, runner.MainError] waits {
-        Ok(runner.operate_report(take config, take stop, result.unwrap(runner.status_root()), None,
+        model.schema), scoped fn() -> Result[runner.PlaceSetup[auth.Grant, model.Tables],
+        runner.MainError] {
+        Ok(setup(data, web, net, clock, random, tasks, runner.launch_selection(args) ?=> Usage,
+            telemetry))
+    }, scoped fn(take configured: runner.PlaceSetup[auth.Grant, model.Tables], take stop: Receiver[
+        ()]) -> Result[runner.Ended, runner.MainError] waits {
+        let served = serving(take configured, args) ?=> Usage
+        Ok(runner.operate_report(take served, take stop, result.unwrap(runner.status_root()), None,
             errors) ?=> Start)
     })
 }
 
-fn configuration(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tasks,
-    args: Args) -> Result[runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant],
-    runner.MainError] waits {
-    let selected = runner.launch_selection(args) ?=> Usage
-    let Serving(address: address, origins: origins) = serving_args(args) ?=> Usage
-    let origin = std.http_origin.origin_policy(take origins, false) ?=> |_error| Usage(Exit(status: 2u8))
-    let auth.Keys(sign: key, verify: check) = auth.place_keys(random)
-    let verifier = auth.verifier(take check, clock, random, tasks)
-    let mut session = runner.wire_defaults(65536u64, take origin)
+// What an install and serving share. The serving arguments come in `serving`.
+fn setup(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tasks,
+    take selection: runner.Selection, telemetry: Telemetry) -> runner.PlaceSetup[auth.Grant,
+    model.Tables] {
+    let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
     session.site = Some(std.wsock.Site(dir: web, find: site.find, sdk: false))
     session.n_granted = 1048576u64
-    session.n_relay = option.unwrap(runner.room_relay_bytes(session.room_policy, MAX_SESSIONS,
-        1u64, ROOM_PEERS, 0u32, ROOM_ARGS))
-    Ok(runner.PlaceConfig(startup: None, backing: runner.disk_backing(data),
-        sizes: store.default_settings(), selection: take selected, place: code.describe(register),
+    runner.PlaceSetup(startup: None, backing: runner.disk_backing(data),
+        sizes: store.default_settings(), selection: take selection, place: code.describe(register),
         n_place: PLACE_BYTES, schema: code.describe(model.schema), session: take session,
         max_sessions: MAX_SESSIONS, proxies: list.new(), publisher_bytes: Some(8388608u64),
-        listen: Tcp(address), net: net, tasks: tasks, clock: clock, random: random,
-        stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS), wire: Some(runner.wire(
-        code.describe(auth.bind), jwtbind.BIND_BYTES, jwtbind.BIND_STEPS)), grants: Some(grants(
-        take key, verifier, clock, random)), triggers: None, idle: None, http: None,
-        members: None))
+        listen: Network(Addr(ip: V4(127, 0, 0, 1), port: DEFAULT_PORT)), net: net, tasks: tasks,
+        clock: clock, random: random, telemetry: telemetry, stop: runner.Stop(lag_ms: 0u64,
+        grace_ms: STOP_GRACE_MS), triggers: None, idle: None, http: None, members: None)
+}
+
+// The serving config: the listener and origins from `args`, then the binding and mints over a
+// signing key drawn for this start.
+fn serving(take configured: runner.PlaceSetup[auth.Grant, model.Tables], args: Args) -> Result[
+    runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant], Exit] {
+    let mut p = take configured
+    let Serving(address: address, origins: take origins) = serving_args(args)?
+    let origin = std.http_origin.origin_policy(take origins, false) ?=> |_error| Exit(status: 2u8)
+    p.listen = Network(address)
+    p.session.socket = std.wsock.defaults(take origin)
+    let auth.Keys(sign: take key, verify: take check) = auth.place_keys(p.random)
+    let verifier = auth.verifier(take check, p.clock)
+    let clock = p.clock
+    let random = p.random
+    let mut config = runner.place_config(take p, Some(runner.wire(code.describe(auth.bind),
+        jwtbind.BIND_BYTES, jwtbind.BIND_STEPS)), Some(grants(take key, verifier, clock, random)))
+    config.session.n_relay = option.unwrap(runner.room_relay_bytes(config, 1u64, ROOM_PEERS, 0u32,
+        ROOM_ARGS))
+    Ok(take config)
 }

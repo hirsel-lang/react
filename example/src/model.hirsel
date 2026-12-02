@@ -44,8 +44,12 @@ pub fn restricted_table(tables: Tables) -> store.Table[u64, Incident] {
 // A field the server refused, named as the form names it.
 pub type Field: codec + send = Title | Service | Summary | Assignee | Ids
 
-pub type Refusal: codec + send = Forbidden | Missing(u64) | Invalid(Field, String) | Transition(
-    Status, Status) | Store
+pub type Refusal: codec + send =
+    Forbidden
+    | Missing(u64)
+    | Invalid(Field, String)
+    | Transition(Status, Status)
+    | Store
 
 const TITLE_MAX: u64 = 120u64
 

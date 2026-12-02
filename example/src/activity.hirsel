@@ -3,8 +3,13 @@
 // Events are delivered live and never stored, so a reconnect reports a gap.
 pub type Topic: codec + send = Public | All
 
-pub type Action: codec + send = Opened | Edited | Moved(model.Status) | Rated(model.Severity)
-    | Assigned(String) | Removed
+pub type Action: codec + send =
+    Opened
+    | Edited
+    | Moved(model.Status)
+    | Rated(model.Severity)
+    | Assigned(String)
+    | Removed
 
 pub type Activity: codec + send {
     id: u64,

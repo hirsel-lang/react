@@ -62,7 +62,8 @@ export type PublicationLike =
 			readonly fates: readonly unknown[];
 	  }
 	| { readonly tag: 'Ended'; readonly handle?: number; readonly reason: SubscriptionEnd | string; readonly fates: readonly unknown[] }
-	| { readonly tag: 'Room' };
+	| { readonly tag: 'Room' }
+	| { readonly tag: 'Latest' };
 
 /** What the adapter needs from the SDK's `signals(client, {previews})` view. */
 export interface SignalsLike {
