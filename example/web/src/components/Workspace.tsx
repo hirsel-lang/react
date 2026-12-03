@@ -33,7 +33,7 @@ function Desk() {
 	// A credential the Place no longer accepts (it expired, or the Place restarted with a new
 	// signing key) ends the session; the sign-in screen says why.
 	useEffect(() => {
-		if (status === 'ConnectDenied' || status === 'Unbound' || status === 'CredentialNeeded') void desk.expire();
+		if (status === 'ConnectDenied' || status === 'Unbound' || status === 'CredentialNeeded' || status === 'BindingRevoked') void desk.expire();
 	}, [status]);
 
 	// An admin's first board on an empty Store plants the sample incidents. The Place seeds

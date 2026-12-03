@@ -7,6 +7,7 @@ const LABEL: Partial<Record<ConnectionState, string>> = {
 	Backoff: 'Reconnecting',
 	Behind: 'Replica behind',
 	BookmarkReset: 'Bookmark reset required',
+	Incompatible: 'Incompatible',
 	Closed: 'Offline'
 };
 

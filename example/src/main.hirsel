@@ -131,9 +131,9 @@ pub fn main(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: 
 // What an install and serving share. The serving arguments come in `serving`.
 fn setup(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tasks,
     take selection: runner.Selection, telemetry: Telemetry) -> runner.PlaceSetup[auth.Grant,
-    model.Tables] {
+    model.Tables, ()] {
     let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
-    session.site = Some(std.wsock.Site(dir: web, find: site.find, sdk: false))
+    session.site = Some(std.wsock.Site(dir: web, path: "dist", find: site.find, sdk: false))
     session.n_granted = 1048576u64
     runner.PlaceSetup(startup: None, backing: runner.disk_backing(data),
         sizes: store.default_settings(), selection: take selection, place: code.describe(register),
@@ -146,8 +146,8 @@ fn setup(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tas
 
 // The serving config: the listener and origins from `args`, then the binding and mints over a
 // signing key drawn for this start.
-fn serving(take configured: runner.PlaceSetup[auth.Grant, model.Tables], args: Args) -> Result[
-    runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant], Exit] {
+fn serving(take configured: runner.PlaceSetup[auth.Grant, model.Tables, ()], args: Args) -> Result[
+    runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant, ()], Exit] {
     let mut p = take configured
     let Serving(address: address, origins: take origins) = serving_args(args)?
     let origin = std.http_origin.origin_policy(take origins, false) ?=> |_error| Exit(status: 2u8)

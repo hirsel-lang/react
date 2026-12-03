@@ -27,7 +27,8 @@ export interface ClientLike extends OutboxClient {
 	/** Resolves once the stored queue, images and stream records are loaded. It never waits for a connection. */
 	whenOpen(): Promise<void>;
 	readonly state: ConnectionState;
-	observeState(listener: (state: ConnectionState) => void): () => void;
+	readonly lastCloseCode?: number;
+	observeState(listener: (state: ConnectionState, lastCloseCode?: number) => void): () => void;
 }
 
 export interface PlaceSpec<C extends ClientLike, Api> {
@@ -70,6 +71,7 @@ export function databaseName(socket: string): string {
 export class Place<C extends ClientLike, Api> {
 	readonly cache: SharedCache;
 	#status: ConnectionState = 'Connecting';
+	#lastCloseCode: number | undefined;
 	readonly #listeners = new Set<() => void>();
 	#client: C | undefined;
 	#api: Api | undefined;
@@ -87,6 +89,10 @@ export class Place<C extends ClientLike, Api> {
 
 	get status(): ConnectionState {
 		return this.#status;
+	}
+
+	get lastCloseCode(): number | undefined {
+		return this.#lastCloseCode;
 	}
 
 	get ready(): boolean {
@@ -169,16 +175,17 @@ export class Place<C extends ClientLike, Api> {
 		this.#client = client;
 		this.#api = api;
 		this.#view = view;
-		this.#setStatus(client.state);
+		this.#setStatus(client.state, client.lastCloseCode);
 		this.#stops.push(
-			client.observeState((state) => this.#setStatus(state)),
+			client.observeState((state, code) => this.#setStatus(state, code ?? client.lastCloseCode)),
 			client.observe((unit) => this.#publish(unit))
 		);
 	}
 
-	#setStatus(status: ConnectionState): void {
-		if (this.#closed || status === this.#status) return;
+	#setStatus(status: ConnectionState, closeCode?: number): void {
+		if (this.#closed || (status === this.#status && closeCode === this.#lastCloseCode)) return;
 		this.#status = status;
+		this.#lastCloseCode = closeCode;
 		this.#emit();
 	}
 

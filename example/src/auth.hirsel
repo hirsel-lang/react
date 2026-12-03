@@ -1,10 +1,8 @@
-// Operators sign in through the Place itself. A browser first connects as a guest
-// (credential `guest:<32 hex>`), calls `auth.sign_in`, and reconnects with the
-// HS256 token the Place signs. The signing key is drawn at start and never leaves
-// the process, so a restart signs every operator out.
+// Operators sign in through the Place itself. A browser first connects anonymously
+// (no upgrade credential), calls `auth.sign_in`, and reconnects with the HS256 token
+// carried on the WebSocket upgrade (`hirsel.bearer.` -> `Bearer <token>`). The signing
+// key is drawn at start and never leaves the process, so a restart signs every operator out.
 const SIGNED: u8 = 2u8
-
-const GUEST: u8 = 3u8
 
 const ISS: String = "https://signaldesk.local.invalid"
 
@@ -84,27 +82,10 @@ pub fn name(caller: runner.Caller) -> String {
     }
 }
 
-fn hex_digit(b: u8) -> bool {
-    (b >= 0x30u8 && b <= 0x39u8) || (b >= 0x61u8 && b <= 0x66u8)
-}
-
-pub fn guest_credential(credential: Bytes) -> bool {
-    if list.len(credential) != 38u64 || list.slice(credential, 0u64, 6u64) != b"guest:" {
-        return false
-    }
-    for b in list.slice(credential, 6u64, 38u64) {
-        if !hex_digit(b) {
-            return false
-        }
-    }
-    true
-}
-
 pub fn bind(grant: Grant, credential: Bytes) -> Result[runner.BindAnswer[runner.BoundCaller],
     runner.BindRefusal] {
-    if guest_credential(credential) {
-        return Ok(Named(runner.BoundCaller(caller: store.Caller(issuer: GUEST, subject: clone(
-            credential)), expires_at_ms: None)))
+    if list.len(credential) == 0u64 {
+        return Ok(Anonymous)
     }
     let Verify(jwt) = view grant else {
         return Error(Rejected)

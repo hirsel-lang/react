@@ -25,14 +25,24 @@ const text = new TextEncoder();
 /** A client over `db` that never connects: `whenReady` never settles, as offline. */
 export function offlineClient(db: Database) {
 	const intentListeners = new Set<() => void>();
+	const stateListeners = new Set<(state: ConnectionState, lastCloseCode?: number) => void>();
 	const publications = new Set<(unit: PublicationLike) => void>();
 	let next = 0n;
 	const client = {
 		state: 'Connecting' as ConnectionState,
+		lastCloseCode: undefined as number | undefined,
 		whenOpen: () => Promise.resolve(),
 		whenReady: () => new Promise<void>(() => {}),
 		close: async () => {},
-		observeState: (_listener: (state: ConnectionState) => void) => () => {},
+		observeState: (listener: (state: ConnectionState, lastCloseCode?: number) => void) => {
+			stateListeners.add(listener);
+			return () => stateListeners.delete(listener);
+		},
+		setState(state: ConnectionState, closeCode?: number) {
+			client.state = state;
+			client.lastCloseCode = closeCode;
+			for (const listen of [...stateListeners]) listen(state, closeCode);
+		},
 		observe: (listener: (unit: PublicationLike) => void) => {
 			publications.add(listener);
 			return () => publications.delete(listener);

@@ -179,3 +179,36 @@ fn the_site_serves_files_and_falls_back_to_the_shell() -> Result[(), ()] {
     }
     Ok(())
 }
+
+@test
+fn binding_accepts_anonymous_and_bearer_tokens_and_refuses_others(clock: Clock, random: Random) ->
+    Result[(), ()] {
+    let auth.Keys(sign: take sign_key, verify: take verify_key) = auth.place_keys(random)
+    let verifier = auth.verifier(take verify_key, clock)
+    let verify: auth.Grant = Verify(jwtbind.mac_grant(verifier))
+    let issue: auth.Grant = Issue(auth.Issuer(key: take sign_key, clock: clock, random: random))
+    if let Ok(Anonymous) = auth.bind(auth.share(verify), b"") {} else {
+        fail("an empty upgrade credential did not bind anonymously")
+    }
+    let anon = store.Caller(issuer: 1u8, subject: b"anon-test")
+    let Ok(Ok(session)) = auth.sign_in(issue, anon, auth.SignIn(operator: "Rosa Diaz", role: Admin,
+        passcode: "admin-demo")) else {
+        fail("sign_in refused a valid admin passcode")
+    }
+    let mut bearer = string.from("Bearer ")
+    string.push(mut bearer, session.token)
+    let Ok(Named(signed_caller)) = auth.bind(auth.share(verify), string.into_bytes(take bearer)) else {
+        fail("a hirsel.11 Bearer upgrade credential did not bind")
+    }
+    if signed_caller.caller.issuer != 2u8 || signed_caller.caller.subject != b"admin:Rosa Diaz" {
+        fail("a valid Bearer token bound the wrong Caller")
+    }
+    if let Error(Rejected) = auth.bind(auth.share(verify),
+        b"Bearer guest:0123456789abcdef0123456789abcdef") {} else {
+        fail("a legacy guest credential was accepted under hirsel.11")
+    }
+    if let Error(Rejected) = auth.bind(verify, b"guest:0123456789abcdef0123456789abcdef") {} else {
+        fail("a bare guest credential was accepted")
+    }
+    Ok(())
+}

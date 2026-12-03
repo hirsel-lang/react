@@ -1,7 +1,7 @@
 // Who is signed in, and the Place connection that carries their credential.
 import { settle } from '@hirsel/react';
 import { useSyncExternalStore } from 'react';
-import { connect, guestCredential, type DeskPlace } from './place';
+import { connect, type DeskPlace } from './place';
 import { signInErrorText, type Role } from './model';
 
 const KEY = 'signaldesk.session';
@@ -59,9 +59,9 @@ class Desk {
 		for (const listener of [...this.#listeners]) listener();
 	}
 
-	/** Signs in through a short-lived guest connection, then opens the operator's own. */
+	/** Signs in through a short-lived anonymous connection, then opens the operator's own. */
 	async signIn(operator: string, role: Role, passcode: string): Promise<string | null> {
-		const guest = await connect(guestCredential());
+		const guest = await connect();
 		try {
 			const result = settle(await guest.api.call.auth.sign_in({ operator, role: { tag: role }, passcode }));
 			if (!result.ok) {
@@ -96,7 +96,7 @@ class Desk {
 				(error: unknown) => {
 					const code = error instanceof Error ? error.message : '';
 					return this.signOut(
-						code === 'ConnectDenied' || code === 'Unbound' || code === 'CredentialNeeded'
+						code === 'ConnectDenied' || code === 'Unbound' || code === 'CredentialNeeded' || code === 'BindingRevoked'
 							? ENDED
 							: `Could not reach the Place${code ? ` (${code})` : ''}. Sign in again when it is back.`
 					);
