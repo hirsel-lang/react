@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '20 2 * * *'
+    - cron: '20 3 * * *'
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@main
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@c80739d56db14466115377517ea348059ed8fb93
     with:
       paths: |-
         example
@@ -35,7 +35,7 @@ jobs:
           node-version: 24
           cache: npm
 
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-github@main
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-github@9f1e88da356426563542c8826f11c91b276e7c18
 
       - run: npm ci
 
