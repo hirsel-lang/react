@@ -49,8 +49,8 @@ pub fn board(tx: store.Tx, tables: model.Tables, caller: runner.Caller, take _in
         result.unwrap(runner.cover(mut covers, "incidents", tables.incidents, Unbounded, Unbounded))
     }
     if let Some(Admin) = role {
-        result.unwrap(runner.cover(mut covers, "restricted", tables.restricted, Unbounded,
-            Unbounded))
+        result.unwrap(
+            runner.cover(mut covers, "restricted", tables.restricted, Unbounded, Unbounded))
     }
     Ok(runner.Answer(value: Board(role: role, operator: take who), covers: take covers))
 }
@@ -200,9 +200,9 @@ pub fn create_rows(mut rows: store.Tx, tables: model.Tables, caller: runner.Call
     }
     store.cell_set(mut rows, tables.next_id, id + 1u64) ?=> |_| Store
     let title = string.from(string.trim_ascii(draft.title))
-    let row = model.Incident(title: clone(title), service: clone(draft.service), summary: clone(
-        draft.summary), severity: draft.severity, status: Triage, assignee: clone(draft.assignee),
-        opened_by: clone(actor), opened_ms: at, updated_ms: at)
+    let row = model.Incident(title: clone(title), service: clone(draft.service),
+        summary: clone(draft.summary), severity: draft.severity, status: Triage,
+        assignee: clone(draft.assignee), opened_by: clone(actor), opened_ms: at, updated_ms: at)
     store.put(mut rows, table_for(tables, draft.restricted), id, row) ?=> |_| Store
     let mut changed: List[Done] = list.new()
     list.push(mut changed, done(id, draft.restricted, title, actor, Opened, at))
@@ -219,9 +219,10 @@ pub fn edit_rows(mut rows: store.Tx, tables: model.Tables, caller: runner.Caller
     let at = store.info(mut rows).at
     let (was_restricted, take old) = find(rows, tables, change.id)?
     let title = string.from(string.trim_ascii(change.title))
-    let row = model.Incident(title: clone(title), service: clone(change.service), summary: clone(
-        change.summary), severity: old.severity, status: old.status, assignee: clone(
-        change.assignee), opened_by: clone(old.opened_by), opened_ms: old.opened_ms, updated_ms: at)
+    let row = model.Incident(title: clone(title), service: clone(change.service),
+        summary: clone(change.summary), severity: old.severity, status: old.status,
+        assignee: clone(change.assignee), opened_by: clone(old.opened_by), opened_ms: old.opened_ms,
+        updated_ms: at)
     if was_restricted != change.restricted {
         let _ = store.delete(mut rows, table_for(tables, was_restricted), change.id) ?=> |_| Store
     }

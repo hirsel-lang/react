@@ -4,14 +4,26 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '20 2 * * *'
 
 permissions:
   contents: read
 
-env:
-  HIRSEL_VERSION: v0.4.2-pre
+concurrency:
+  group: laws-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  laws:
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@main
+    with:
+      paths: |-
+        example
+        notes
+      tests: example
+      add-paths: ''
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -23,18 +35,7 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install Hirsel
-        run: |
-          curl -fsSL https://hirsel.ai/install.sh -o "$RUNNER_TEMP/install.sh"
-          HIRSEL_INSTALL_DIR="$HOME/.hirsel" sh "$RUNNER_TEMP/install.sh" --no-modify-path
-          echo "$HOME/.hirsel/bin" >> "$GITHUB_PATH"
-
-      - name: Check, test and audit the Place
-        working-directory: example
-        run: |
-          hirsel check .
-          hirsel test
-          hirsel audit
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-github@main
 
       - run: npm ci
 

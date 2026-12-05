@@ -144,8 +144,8 @@ pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Res
     }
     string.push(mut subject, trimmed)
     let exp = host.wall_ms(issuer.clock) / 1000u64 + TOKEN_LIFE_S
-    let signer = std.jwt.signer_with_kid(std.jwt.signer(Hs256, issuer.random, secret.share(
-        issuer.key)), string.from(KID))
+    let signer = std.jwt.signer_with_kid(
+        std.jwt.signer(Hs256, issuer.random, secret.share(issuer.key)), string.from(KID))
     let mut token = string.new()
     let Ok(_) = std.jwt.sign_jwt(signer, mut token, claims(subject, exp)) else {
         return Ok(Error(Unavailable))
@@ -157,8 +157,8 @@ pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Res
 pub fn share(grant: Grant) -> Grant {
     match view grant {
         Verify(jwt) => Verify(jwtbind.share_mac(jwt)),
-        Issue(issuer) => Issue(Issuer(key: secret.share(issuer.key), clock: issuer.clock,
-            random: issuer.random)),
+        Issue(issuer) => Issue(
+            Issuer(key: secret.share(issuer.key), clock: issuer.clock, random: issuer.random)),
     }
 }
 

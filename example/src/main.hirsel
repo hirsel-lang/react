@@ -47,10 +47,11 @@ fn grants(take key: Secret, verifier: jwtbind.MacVerifier, clock: Clock, random:
     let for_call = runner.Mint(seed: take issue, mint: mint, mint_bytes: 65536u64,
         mint_steps: runner.DEFAULT_STEPS)
     let mut entries = runner.triggers.empty_entries()
-    result.unwrap(runner.triggers.allow(mut entries, result.unwrap(runner.triggers.granted(
-        code.describe(auth.sign_in)))))
-    runner.Grants(attempt: None, call: Some(runner.CallMint(mint: take for_call,
-        entries: take entries)), claim: None, bind: Some(take for_bind))
+    result.unwrap(runner.triggers.allow(mut entries,
+        result.unwrap(runner.triggers.granted(code.describe(auth.sign_in)))))
+    runner.Grants(attempt: None,
+        call: Some(runner.CallMint(mint: take for_call, entries: take entries)), claim: None,
+        bind: Some(take for_bind))
 }
 
 // `--listen <ip>:<port>` picks the address and `--origin <origin>`, repeated, adds a browser
@@ -85,7 +86,7 @@ fn serving_args(a: Args) -> Result[Serving, Exit] {
         let Some((ip_text, port_text)) = string.split_once(value, ":") else {
             return Error(invalid)
         }
-        let Some(ip) = std.ingress_policy.parse_ip(string.from(ip_text)) else {
+        let Ok(ip) = std.net.parse_ip(string.from(ip_text)) else {
             return Error(invalid)
         }
         let Ok(port) = (int.parse(port_text) : Result[u16, ParseError]) else {
@@ -95,7 +96,7 @@ fn serving_args(a: Args) -> Result[Serving, Exit] {
         i += 2u64
     }
     // The page the Place serves itself, by either loopback name.
-    for host in["http://127.0.0.1:", "http://localhost:"] {
+    for host in ["http://127.0.0.1:", "http://localhost:"] {
         let mut origin = string.from(host)
         string.push_u64(mut origin, (int.widen(address.port) : u64))
         list.push(mut origins, take origin)
@@ -113,8 +114,8 @@ pub fn main(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: 
         scoped fn() -> Result[(), Exit] waits {
         runner.serve_main(process, errors, tasks, scoped fn(take stop: Receiver[()]) -> Result[
             runner.Ended, runner.MainError] waits {
-            let configured = setup(data, web, net, clock, random, tasks, runner.launch_selection(
-                args) ?=> Usage, telemetry)
+            let configured = setup(data, web, net, clock, random, tasks,
+                runner.launch_selection(args) ?=> Usage, telemetry)
             if let Some(take candidate) = runner.launch_prepare_args(args) ?=> Usage {
                 let runner.PrepareArgs(attempt: take attempt, digest: take digest,
                     fates: take fates) = take candidate
@@ -140,8 +141,9 @@ fn setup(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tas
         n_place: PLACE_BYTES, schema: code.describe(model.schema), session: take session,
         max_sessions: MAX_SESSIONS, proxies: list.new(), publisher_bytes: Some(8388608u64),
         listen: Network(Addr(ip: V4(127, 0, 0, 1), port: DEFAULT_PORT)), net: net, tasks: tasks,
-        clock: clock, random: random, telemetry: telemetry, stop: runner.Stop(lag_ms: 0u64,
-        grace_ms: STOP_GRACE_MS), triggers: None, idle: None, http: None, members: None)
+        clock: clock, random: random, telemetry: telemetry,
+        stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS), triggers: None, idle: None,
+        http: None, members: None)
 }
 
 // The serving config: the listener and origins from `args`, then the binding and mints over a
@@ -157,9 +159,10 @@ fn serving(take configured: runner.PlaceSetup[auth.Grant, model.Tables, ()], arg
     let verifier = auth.verifier(take check, p.clock)
     let clock = p.clock
     let random = p.random
-    let mut config = runner.place_config(take p, Some(runner.wire(code.describe(auth.bind),
-        jwtbind.BIND_BYTES, jwtbind.BIND_STEPS)), Some(grants(take key, verifier, clock, random)))
-    config.session.n_relay = option.unwrap(runner.room_relay_bytes(config, 1u64, ROOM_PEERS, 0u32,
-        ROOM_ARGS))
+    let mut config = runner.place_config(take p,
+        Some(runner.wire(code.describe(auth.bind), jwtbind.BIND_BYTES, jwtbind.BIND_STEPS)),
+        Some(grants(take key, verifier, clock, random)))
+    config.session.n_relay = option.unwrap(
+        runner.room_relay_bytes(config, 1u64, ROOM_PEERS, 0u32, ROOM_ARGS))
     Ok(take config)
 }

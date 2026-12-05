@@ -37,15 +37,15 @@ fn with_desk(clock: Clock, random: Random, body: fn(mut store.Tx, model.Tables) 
 fn a_viewer_cannot_write_and_a_refused_write_changes_nothing(clock: Clock, random: Random) ->
     Result[(), store.Error] waits {
     with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
-        if let Error(Forbidden) = incidents.create_rows(mut tx, h, viewer(), draft("Disk full",
-            "db-primary", false)) {} else {
+        if let Error(Forbidden) = incidents.create_rows(mut tx, h, viewer(),
+            draft("Disk full", "db-primary", false)) {} else {
             fail("a Viewer created an incident")
         }
         if let Some(_) = store.cell_fetch(tx, h.next_id)? {
             fail("a refused create spent an id")
         }
-        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Disk full",
-            "db-primary", false)))
+        let _ = result.unwrap(
+            incidents.create_rows(mut tx, h, admin(), draft("Disk full", "db-primary", false)))
         let move = incidents.Triage(ids: ids(1u64, 1u64), change: MoveTo(Resolved))
         if let Error(Forbidden) = incidents.triage_rows(mut tx, h, viewer(), move) {} else {
             fail("a Viewer triaged an incident")
@@ -68,12 +68,12 @@ fn a_viewer_cannot_write_and_a_refused_write_changes_nothing(clock: Clock, rando
 fn invalid_fields_are_refused_by_name(clock: Clock, random: Random) -> Result[(),
     store.Error] waits {
     with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
-        if let Error(Invalid(Service, _)) = incidents.create_rows(mut tx, h, admin(), draft(
-            "Disk full", "DB Primary", false)) {} else {
+        if let Error(Invalid(Service, _)) = incidents.create_rows(mut tx, h, admin(),
+            draft("Disk full", "DB Primary", false)) {} else {
             fail("a service name with capitals and a space was accepted")
         }
-        if let Error(Invalid(Title, _)) = incidents.create_rows(mut tx, h, admin(), draft("   ",
-            "db-primary", false)) {} else {
+        if let Error(Invalid(Title, _)) = incidents.create_rows(mut tx, h, admin(),
+            draft("   ", "db-primary", false)) {} else {
             fail("a blank title was accepted")
         }
         let none = incidents.Removal(ids: list.new())
@@ -88,10 +88,10 @@ fn invalid_fields_are_refused_by_name(clock: Clock, random: Random) -> Result[()
 fn a_refused_transition_leaves_the_whole_batch_untouched(clock: Clock, random: Random) -> Result[(),
     store.Error] waits {
     with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
-        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Queue backlog",
-            "ingest", false)))
-        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Cert expiry",
-            "edge-gateway", false)))
+        let _ = result.unwrap(
+            incidents.create_rows(mut tx, h, admin(), draft("Queue backlog", "ingest", false)))
+        let _ = result.unwrap(
+            incidents.create_rows(mut tx, h, admin(), draft("Cert expiry", "edge-gateway", false)))
         let resolve = incidents.Triage(ids: ids(2u64, 2u64), change: MoveTo(Resolved))
         let _ = result.unwrap(incidents.triage_rows(mut tx, h, admin(), resolve))
         // 1 may go to Triage again (it is there); 2 is Resolved and may not.
@@ -123,8 +123,8 @@ fn a_refused_transition_leaves_the_whole_batch_untouched(clock: Clock, random: R
 fn restricting_an_incident_moves_it_out_of_the_viewer_table(clock: Clock, random: Random) -> Result[
     (), store.Error] waits {
     with_desk(clock, random, fn(mut tx, h) -> Result[(), store.Error] {
-        let _ = result.unwrap(incidents.create_rows(mut tx, h, admin(), draft("Leaked token",
-            "identity", false)))
+        let _ = result.unwrap(
+            incidents.create_rows(mut tx, h, admin(), draft("Leaked token", "identity", false)))
         let hide = incidents.Edit(id: 1u64, title: "Leaked token", service: "identity", summary: "",
             assignee: "Mina Okafor", restricted: true)
         let changed = result.unwrap(incidents.edit_rows(mut tx, h, admin(), hide))
@@ -191,13 +191,14 @@ fn binding_accepts_anonymous_and_bearer_tokens_and_refuses_others(clock: Clock, 
         fail("an empty upgrade credential did not bind anonymously")
     }
     let anon = store.Caller(issuer: 1u8, subject: b"anon-test")
-    let Ok(Ok(session)) = auth.sign_in(issue, anon, auth.SignIn(operator: "Rosa Diaz", role: Admin,
-        passcode: "admin-demo")) else {
+    let Ok(Ok(session)) = auth.sign_in(issue, anon,
+        auth.SignIn(operator: "Rosa Diaz", role: Admin, passcode: "admin-demo")) else {
         fail("sign_in refused a valid admin passcode")
     }
     let mut bearer = string.from("Bearer ")
     string.push(mut bearer, session.token)
-    let Ok(Named(signed_caller)) = auth.bind(auth.share(verify), string.into_bytes(take bearer)) else {
+    let Ok(Named(signed_caller)) = auth.bind(auth.share(verify), string.into_bytes(
+        take bearer)) else {
         fail("a hirsel.11 Bearer upgrade credential did not bind")
     }
     if signed_caller.caller.issuer != 2u8 || signed_caller.caller.subject != b"admin:Rosa Diaz" {
