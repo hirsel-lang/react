@@ -15,43 +15,100 @@ const STOP_GRACE_MS: u64 = 2000u64
 fn register(mut r: runner.Registry[auth.Grant, model.Tables]) -> Result[(), runner.RegisterError] {
     runner.granted(mut r, code.describe(auth.sign_in), 262144u64, runner.DEFAULT_STEPS)?
     let limits = runner.EventLimits(count: 64u32, byte_count: 65536u64)
-    runner.transact_emitting_recovered(mut r, code.describe(incidents.create), limits, 262144u64,
-        runner.DEFAULT_STEPS)?
-    runner.transact_emitting_recovered(mut r, code.describe(incidents.edit), limits, 262144u64,
-        runner.DEFAULT_STEPS)?
-    runner.transact_emitting_recovered(mut r, code.describe(incidents.triage), limits, 1048576u64,
-        runner.DEFAULT_STEPS)?
-    runner.transact_emitting_recovered(mut r, code.describe(incidents.remove), limits, 1048576u64,
-        runner.DEFAULT_STEPS)?
-    runner.transact_emitting_recovered(mut r, code.describe(incidents.seed), limits, 1048576u64,
-        runner.DEFAULT_STEPS)?
+    runner.transact_emitting_recovered(
+        mut r,
+        code.describe(incidents.create),
+        limits,
+        262144u64,
+        runner.DEFAULT_STEPS,
+    )?
+    runner.transact_emitting_recovered(
+        mut r,
+        code.describe(incidents.edit),
+        limits,
+        262144u64,
+        runner.DEFAULT_STEPS,
+    )?
+    runner.transact_emitting_recovered(
+        mut r,
+        code.describe(incidents.triage),
+        limits,
+        1048576u64,
+        runner.DEFAULT_STEPS,
+    )?
+    runner.transact_emitting_recovered(
+        mut r,
+        code.describe(incidents.remove),
+        limits,
+        1048576u64,
+        runner.DEFAULT_STEPS,
+    )?
+    runner.transact_emitting_recovered(
+        mut r,
+        code.describe(incidents.seed),
+        limits,
+        1048576u64,
+        runner.DEFAULT_STEPS,
+    )?
     runner.event(mut r, activity.feed(), runner.slots(), 65536u64, runner.DEFAULT_STEPS)?
-    runner.query_as(mut r, code.describe(incidents.board), incidents.board_slots()?, 1048576u64,
-        runner.DEFAULT_STEPS)?
+    runner.query_as(
+        mut r,
+        code.describe(incidents.board),
+        incidents.board_slots()?,
+        1048576u64,
+        runner.DEFAULT_STEPS,
+    )?
     let state: std.codec.Codec[desk.Presence] = std.codec.of()
     let message: std.codec.Codec[desk.Nudge] = std.codec.of()
-    runner.room(mut r, code.describe(desk.presence), runner.slots(), state, message, desk.bounds(),
-        65536u64, ROOM_ARGS, runner.DEFAULT_STEPS)
+    runner.room(
+        mut r,
+        code.describe(desk.presence),
+        runner.slots(),
+        state,
+        message,
+        desk.bounds(),
+        65536u64,
+        ROOM_ARGS,
+        runner.DEFAULT_STEPS,
+    )
 }
 
 fn mint(seed: auth.Grant, _tables: model.Tables, _input: ()) -> Result[auth.Grant, Capacity] {
     Ok(auth.share(seed))
 }
 
-fn grants(take key: Secret, verifier: jwtbind.MacVerifier, clock: Clock, random: Random) ->
-    runner.Grants[auth.Grant, model.Tables, auth.Grant] {
+fn grants(
+    take key: Secret,
+    verifier: jwtbind.MacVerifier,
+    clock: Clock,
+    random: Random,
+) -> runner.Grants[auth.Grant, model.Tables, auth.Grant] {
     let verify: auth.Grant = Verify(jwtbind.mac_grant(verifier))
     let issue: auth.Grant = Issue(auth.Issuer(key: take key, clock: clock, random: random))
-    let for_bind = runner.Mint(seed: take verify, mint: mint, mint_bytes: 65536u64,
-        mint_steps: runner.DEFAULT_STEPS)
-    let for_call = runner.Mint(seed: take issue, mint: mint, mint_bytes: 65536u64,
-        mint_steps: runner.DEFAULT_STEPS)
+    let for_bind = runner.Mint(
+        seed: take verify,
+        mint: mint,
+        mint_bytes: 65536u64,
+        mint_steps: runner.DEFAULT_STEPS,
+    )
+    let for_call = runner.Mint(
+        seed: take issue,
+        mint: mint,
+        mint_bytes: 65536u64,
+        mint_steps: runner.DEFAULT_STEPS,
+    )
     let mut entries = runner.triggers.empty_entries()
-    result.unwrap(runner.triggers.allow(mut entries,
-        result.unwrap(runner.triggers.granted(code.describe(auth.sign_in)))))
-    runner.Grants(attempt: None,
-        call: Some(runner.CallMint(mint: take for_call, entries: take entries)), claim: None,
-        bind: Some(take for_bind))
+    result
+        .unwrap(runner.triggers.allow(
+        mut entries,
+        result.unwrap(runner.triggers.granted(code.describe(auth.sign_in))),
+    ))
+    runner.Grants(
+        attempt: None,
+        call: Some(runner.CallMint(mint: take for_call, entries: take entries)),
+        claim: None,
+        bind: Some(take for_bind),
+    )
 }
 
 // `--listen <ip>:<port>` picks the address and `--origin <origin>`, repeated, adds a browser
@@ -108,48 +165,125 @@ pub fn replay() -> runner.ReplayEntry[auth.Grant, model.Tables] {
     runner.replay_entry(code.describe(register), code.describe(model.schema), PLACE_BYTES)
 }
 
-pub fn main(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tasks, args: Args,
-    process: Process, errors: Stderr, telemetry: Telemetry) -> Result[(), Exit] waits {
-    runner.launch_server(args, clock, code.describe(register), code.describe(model.schema),
+pub fn main(
+    data: Dir,
+    web: Dir,
+    net: Net,
+    clock: Clock,
+    random: Random,
+    tasks: Tasks,
+    args: Args,
+    process: Process,
+    errors: Stderr,
+    telemetry: Telemetry,
+) -> Result[(), Exit] waits {
+    runner.launch_server(
+        args,
+        clock,
+        code.describe(register),
+        code.describe(model.schema),
         scoped fn() -> Result[(), Exit] waits {
-        runner.serve_main(process, errors, tasks, scoped fn(take stop: Receiver[()]) -> Result[
-            runner.Ended, runner.MainError] waits {
-            let configured = setup(data, web, net, clock, random, tasks,
-                runner.launch_selection(args) ?=> Usage, telemetry)
-            if let Some(take candidate) = runner.launch_prepare_args(args) ?=> Usage {
-                let runner.PrepareArgs(attempt: take attempt, digest: take digest,
-                    fates: take fates) = take candidate
-                return Ok(runner.prepare_place(take configured, take attempt, take digest,
-                    take fates, errors) ?=> Start)
-            }
-            let served = serving(take configured, args) ?=> Usage
-            Ok(runner.operate_report(take served, take stop, result.unwrap(runner.status_root()),
-                None, errors) ?=> Start)
-        })
-    })
+            runner.serve_main(
+                process,
+                errors,
+                tasks,
+                scoped fn(take stop: Receiver[()]) -> Result[runner.Ended, runner.MainError] waits {
+                    let configured = setup(
+                        data,
+                        web,
+                        net,
+                        clock,
+                        random,
+                        tasks,
+                        runner.launch_selection(args) ?=> Usage,
+                        telemetry,
+                    )
+                    if let Some(take candidate) = runner.launch_prepare_args(args) ?=> Usage {
+                        let runner.PrepareArgs(
+                            attempt: take attempt,
+                            digest: take digest,
+                            fates: take fates,
+                        ) = take candidate
+                        return Ok(
+                            runner.prepare_place(
+                                take configured,
+                                take attempt,
+                                take digest,
+                                take fates,
+                                errors,
+                            )
+                                ?=> Start,
+                        )
+                    }
+                    let served = serving(take configured, args) ?=> Usage
+                    Ok(
+                        runner.operate_report(
+                            take served,
+                            take stop,
+                            result.unwrap(runner.status_root()),
+                            None,
+                            errors,
+                        )
+                            ?=> Start,
+                    )
+                },
+            )
+        },
+    )
 }
 
 // What an install and serving share. The serving arguments come in `serving`.
-fn setup(data: Dir, web: Dir, net: Net, clock: Clock, random: Random, tasks: Tasks,
-    take selection: runner.Selection, telemetry: Telemetry) -> runner.PlaceSetup[auth.Grant,
-    model.Tables, ()] {
+fn setup(
+    data: Dir,
+    web: Dir,
+    net: Net,
+    clock: Clock,
+    random: Random,
+    tasks: Tasks,
+    take selection: runner.Selection,
+    telemetry: Telemetry,
+) -> runner.PlaceSetup[auth.Grant, model.Tables, ()] {
     let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
-    session.site = Some(std.wsock.Site(dir: web, path: "dist", find: site.find, sdk: false))
+    session
+        .site = Some(runner.SiteMount(
+        dir: web,
+        path: "dist",
+        sdk: false,
+        lookup: FixedLookup(site.find),
+    ))
     session.n_granted = 1048576u64
-    runner.PlaceSetup(startup: None, backing: runner.disk_backing(data),
-        sizes: store.default_settings(), selection: take selection, place: code.describe(register),
-        n_place: PLACE_BYTES, schema: code.describe(model.schema), session: take session,
-        max_sessions: MAX_SESSIONS, proxies: list.new(), publisher_bytes: Some(8388608u64),
-        listen: Network(Addr(ip: V4(127, 0, 0, 1), port: DEFAULT_PORT)), net: net, tasks: tasks,
-        clock: clock, random: random, telemetry: telemetry,
-        stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS), triggers: None, idle: None,
-        http: None, members: None)
+    runner.PlaceSetup(
+        startup: None,
+        backing: runner.disk_backing(data),
+        sizes: store.default_settings(),
+        selection: take selection,
+        place: code.describe(register),
+        n_place: PLACE_BYTES,
+        schema: code.describe(model.schema),
+        session: take session,
+        max_sessions: MAX_SESSIONS,
+        proxies: list.new(),
+        publisher_bytes: Some(8388608u64),
+        listen: Network(Addr(ip: V4(127, 0, 0, 1), port: DEFAULT_PORT)),
+        net: net,
+        tasks: tasks,
+        clock: clock,
+        random: random,
+        telemetry: telemetry,
+        stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS),
+        triggers: None,
+        idle: None,
+        http: None,
+        members: None,
+    )
 }
 
 // The serving config: the listener and origins from `args`, then the binding and mints over a
 // signing key drawn for this start.
-fn serving(take configured: runner.PlaceSetup[auth.Grant, model.Tables, ()], args: Args) -> Result[
-    runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant, ()], Exit] {
+fn serving(
+    take configured: runner.PlaceSetup[auth.Grant, model.Tables, ()],
+    args: Args,
+) -> Result[runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant, ()], Exit] {
     let mut p = take configured
     let Serving(address: address, origins: take origins) = serving_args(args)?
     let origin = std.http_origin.origin_policy(take origins, false) ?=> |_error| Exit(status: 2u8)
@@ -159,10 +293,13 @@ fn serving(take configured: runner.PlaceSetup[auth.Grant, model.Tables, ()], arg
     let verifier = auth.verifier(take check, p.clock)
     let clock = p.clock
     let random = p.random
-    let mut config = runner.place_config(take p,
+    let mut config = runner.place_config(
+        take p,
         Some(runner.wire(code.describe(auth.bind), jwtbind.BIND_BYTES, jwtbind.BIND_STEPS)),
-        Some(grants(take key, verifier, clock, random)))
-    config.session.n_relay = option.unwrap(
-        runner.room_relay_bytes(config, 1u64, ROOM_PEERS, 0u32, ROOM_ARGS))
+        Some(grants(take key, verifier, clock, random)),
+    )
+    config
+        .session
+        .n_relay = option.unwrap(runner.room_relay_bytes(config, 1u64, ROOM_PEERS, 0u32, ROOM_ARGS))
     Ok(take config)
 }

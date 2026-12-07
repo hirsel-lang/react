@@ -19,8 +19,12 @@ pub type Activity: codec + send {
     at_ms: u64,
 }
 
-pub fn stream(tx: store.Tx, tables: model.Tables, caller: runner.Caller, take topic: Topic) ->
-    Result[runner.Access[()], Capacity] {
+pub fn stream(
+    tx: store.Tx,
+    tables: model.Tables,
+    caller: runner.Caller,
+    take topic: Topic,
+) -> Result[runner.Access[()], Capacity] {
     let allowed = match topic {
         Public => auth.is_signed(caller),
         All => auth.is_admin(caller),
@@ -35,8 +39,11 @@ pub fn feed() -> runner.Feed[model.Tables, Topic, (), Activity] {
     runner.feed(code.describe(stream), std.codec.of())
 }
 
-pub fn record(mut tx: runner.EventTx, restricted: bool, entry: Activity) -> Result[(),
-    model.Refusal] {
+pub fn record(
+    mut tx: runner.EventTx,
+    restricted: bool,
+    entry: Activity,
+) -> Result[(), model.Refusal] {
     let definition = feed()
     if !restricted {
         runner.emit(mut tx, definition, Public, entry) ?=> |_| Store

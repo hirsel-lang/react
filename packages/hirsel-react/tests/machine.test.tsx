@@ -24,6 +24,10 @@ function lines(initial: string[]) {
 				fail: () => {
 					retired = true;
 					return { tag: 'Failed' as const, causes: [{ kind: 'Division', site: 1 }] };
+				},
+				stop: (reason: 'HostMemory' | 'Null') => {
+					retired = true;
+					return { tag: 'Stopped' as const, reason };
 				}
 			}
 		},
@@ -111,5 +115,35 @@ describe('useMachine and useView', () => {
 		expect(opened[0]!.closed).toBe(true);
 		render(<User />);
 		expect(opened.length).toBe(2);
+	});
+
+	it('surface Stopped outcomes (HostMemory and Null) on open and step', () => {
+		for (const reason of ['HostMemory', 'Null'] as const) {
+			let unopened: MachineSnapshot<Lines> | undefined;
+			function UnopenedUser() {
+				unopened = useMachine(`notes:unopened:${reason}`, () => ({ tag: 'Stopped' as const, reason }));
+				return null;
+			}
+			const u = render(<UnopenedUser />);
+			expect(unopened!.tag).toBe('Unopened');
+			if (unopened!.tag === 'Unopened') {
+				expect(unopened!.failure).toEqual({ tag: 'Stopped', reason });
+			}
+			u.unmount();
+
+			const { open } = opener();
+			let doc: MachineSnapshot<Lines> | undefined;
+			function StepUser() {
+				doc = useMachine(`notes:stopped:${reason}`, open);
+				return null;
+			}
+			const s = render(<StepUser />);
+			act(() => void doc!.step((m) => m.step.notes.stop(reason)));
+			expect(doc!.tag).toBe('Retired');
+			if (doc!.tag === 'Retired') {
+				expect(doc!.failure).toEqual({ tag: 'Stopped', reason });
+			}
+			s.unmount();
+		}
 	});
 });

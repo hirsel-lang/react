@@ -82,8 +82,10 @@ pub fn name(caller: runner.Caller) -> String {
     }
 }
 
-pub fn bind(grant: Grant, credential: Bytes) -> Result[runner.BindAnswer[runner.BoundCaller],
-    runner.BindRefusal] {
+pub fn bind(
+    grant: Grant,
+    credential: Bytes,
+) -> Result[runner.BindAnswer[runner.BoundCaller], runner.BindRefusal] {
     if list.len(credential) == 0u64 {
         return Ok(Anonymous)
     }
@@ -115,18 +117,25 @@ pub fn passcode_matches(role: Role, passcode: String) -> bool {
 
 fn claims(subject: String, exp: u64) -> String {
     let mut out = string.new()
-    std.json.object(std.json.Writer(pretty: false), mut out, 0, scoped fn(w: std.json.Writer,
-        mut body: String, mut fields: std.json.Items) {
-        std.json.field_string(w, mut body, mut fields, "iss", ISS)
-        std.json.field_string(w, mut body, mut fields, "aud", AUD)
-        std.json.field_string(w, mut body, mut fields, "sub", subject)
-        std.json.field_u64(w, mut body, mut fields, "exp", exp)
-    })
+    std.json.object(
+        std.json.Writer(pretty: false),
+        mut out,
+        0,
+        scoped fn(w: std.json.Writer, mut body: String, mut fields: std.json.Items) {
+            std.json.field_string(w, mut body, mut fields, "iss", ISS)
+            std.json.field_string(w, mut body, mut fields, "aud", AUD)
+            std.json.field_string(w, mut body, mut fields, "sub", subject)
+            std.json.field_u64(w, mut body, mut fields, "exp", exp)
+        },
+    )
     take out
 }
 
-pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Result[Result[Session,
-    SignInError], Capacity] {
+pub fn sign_in(
+    grant: Grant,
+    caller: runner.Caller,
+    take request: SignIn,
+) -> Result[Result[Session, SignInError], Capacity] {
     let Issue(issuer) = view grant else {
         return Ok(Error(Unavailable))
     }
@@ -145,20 +154,31 @@ pub fn sign_in(grant: Grant, caller: runner.Caller, take request: SignIn) -> Res
     string.push(mut subject, trimmed)
     let exp = host.wall_ms(issuer.clock) / 1000u64 + TOKEN_LIFE_S
     let signer = std.jwt.signer_with_kid(
-        std.jwt.signer(Hs256, issuer.random, secret.share(issuer.key)), string.from(KID))
+        std.jwt.signer(Hs256, issuer.random, secret.share(issuer.key)),
+        string.from(KID),
+    )
     let mut token = string.new()
     let Ok(_) = std.jwt.sign_jwt(signer, mut token, claims(subject, exp)) else {
         return Ok(Error(Unavailable))
     }
-    Ok(Ok(Session(token: take token, operator: take trimmed, role: role, expires_at_ms: exp *
-        1000u64)))
+    Ok(Ok(Session(
+        token: take token,
+        operator: take trimmed,
+        role: role,
+        expires_at_ms: exp * 1000u64,
+    )))
 }
 
 pub fn share(grant: Grant) -> Grant {
     match view grant {
         Verify(jwt) => Verify(jwtbind.share_mac(jwt)),
-        Issue(issuer) => Issue(
-            Issuer(key: secret.share(issuer.key), clock: issuer.clock, random: issuer.random)),
+        Issue(
+            issuer,
+        ) => Issue(Issuer(
+            key: secret.share(issuer.key),
+            clock: issuer.clock,
+            random: issuer.random,
+        )),
     }
 }
 
@@ -180,8 +200,12 @@ pub fn place_keys(random: Random) -> Keys {
 }
 
 pub fn verifier(key: Secret, clock: Clock) -> jwtbind.MacVerifier {
-    let mut issuer = jwtbind.issuer_defaults(string.from(ISS), string.from(AUD), SIGNED,
-        std.jwt.allow(Hs256))
+    let mut issuer = jwtbind.issuer_defaults(
+        string.from(ISS),
+        string.from(AUD),
+        SIGNED,
+        std.jwt.allow(Hs256),
+    )
     issuer.max_life_s = TOKEN_LIFE_S
     let mut macs: List[jwtbind.MacKey] = list.new()
     list.push(mut macs, jwtbind.MacKey(kid: string.from(KID), key: secret.share(key)))

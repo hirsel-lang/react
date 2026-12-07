@@ -10,8 +10,12 @@ pub type Nudge: codec + send {
     viewing: u64,
 }
 
-pub fn presence(tx: store.Tx, tables: model.Tables, caller: runner.Caller, take _desk: ()) ->
-    Result[runner.Answer[runner.Grant], Capacity] {
+pub fn presence(
+    tx: store.Tx,
+    tables: model.Tables,
+    caller: runner.Caller,
+    take _desk: (),
+) -> Result[runner.Answer[runner.Grant], Capacity] {
     let grant: runner.Grant = if auth.is_signed(caller) {
         Join
     } else {
