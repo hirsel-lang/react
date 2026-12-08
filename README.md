@@ -39,9 +39,9 @@ notes/                      the incident notes compute machine (Wasm32, runs in 
 ## Run it
 
 Use Node 22 or newer to build the browser assets. Use a Hirsel toolchain with
-`hirsel.11` (Wire 11) and package content v5, such as a toolchain built from [`0a8b1c5d`].
+Runner's pre-upgrade HTTP responder, such as one built from [`95a8110d`].
 
-[`0a8b1c5d`]: https://github.com/hirsel-lang/hirsel/commit/0a8b1c5dd866c821a9ed4378a0717336f5c1137d
+[`95a8110d`]: https://github.com/hirsel-lang/hirsel/commit/95a8110da8be0e20a518fe0042c59d3ff46d47a7
 
 ### Production: one Place, one port
 

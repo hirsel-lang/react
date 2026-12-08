@@ -37,11 +37,26 @@ fn content_type(extension: String) -> Option[String] {
     }
 }
 
-fn shell() -> Option[std.wsock.Asset] {
-    Some(std.wsock.Asset(name: string.from(SHELL), content_type: "text/html; charset=utf-8"))
+fn shell() -> Option[assets.SiteAsset] {
+    Some(assets.SiteAsset(name: string.from(SHELL), content_type: "text/html; charset=utf-8"))
 }
 
-pub fn find(path: Bytes) -> Option[std.wsock.Asset] {
+pub fn respond(
+    method: Bytes,
+    target: Bytes,
+    dir: Dir,
+    path: String,
+    report: Option[Stderr],
+) -> Result[std.http.Response, std.http.HandlerError] waits {
+    assets.respond_site(
+        method,
+        target,
+        assets.Site(dir, path: string.from(path), find: find, sdk: false),
+        report,
+    )
+}
+
+pub fn find(path: Bytes) -> Option[assets.SiteAsset] {
     if !list.starts_with(path, b"/") {
         return None
     }
@@ -65,5 +80,5 @@ pub fn find(path: Bytes) -> Option[std.wsock.Asset] {
     let Some(media) = content_type(extension) else {
         return None
     }
-    Some(std.wsock.Asset(name: string.from(text), content_type: take media))
+    Some(assets.SiteAsset(name: string.from(text), content_type: take media))
 }

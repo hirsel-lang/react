@@ -91,29 +91,29 @@ test.describe.serial('SignalDesk on one Place', () => {
 		expect(problems).toEqual([]);
 	});
 
-	test('the Place speaks hirsel.11 and rejects stale hirsel.10 upgrades with Close 4405', async () => {
+	test('the Place speaks hirsel.12 and rejects stale hirsel.11 upgrades with Close 4405', async () => {
 		await rosa.goto('/');
 		const result = await rosa.evaluate(async () => {
 			const wsUrl = `${location.origin.replace(/^http/, 'ws')}/hirsel`;
 			const stale = await new Promise<{ protocol: string; code: number }>((resolve, reject) => {
-				const ws = new WebSocket(wsUrl, ['hirsel.10', 'hirsel']);
+				const ws = new WebSocket(wsUrl, ['hirsel.11', 'hirsel']);
 				ws.onclose = (event) => resolve({ protocol: ws.protocol, code: event.code });
 				ws.onerror = () => {};
 				setTimeout(() => reject(new Error('timed out waiting for Close 4405')), 5000);
 			});
 			const current = await new Promise<string>((resolve, reject) => {
-				const ws = new WebSocket(wsUrl, ['hirsel.11', 'hirsel']);
+				const ws = new WebSocket(wsUrl, ['hirsel.12', 'hirsel']);
 				ws.onopen = () => {
 					const protocol = ws.protocol;
 					ws.close(1000);
 					resolve(protocol);
 				};
-				ws.onerror = () => reject(new Error('hirsel.11 upgrade failed'));
-				setTimeout(() => reject(new Error('timed out waiting for hirsel.11 open')), 5000);
+				ws.onerror = () => reject(new Error('hirsel.12 upgrade failed'));
+				setTimeout(() => reject(new Error('timed out waiting for hirsel.12 open')), 5000);
 			});
 			return { stale, current };
 		});
-		expect(result).toEqual({ stale: { protocol: 'hirsel', code: 4405 }, current: 'hirsel.11' });
+		expect(result).toEqual({ stale: { protocol: 'hirsel', code: 4405 }, current: 'hirsel.12' });
 	});
 
 	test('a wrong passcode is refused in the domain’s words', async () => {

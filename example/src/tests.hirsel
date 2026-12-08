@@ -289,7 +289,7 @@ fn binding_accepts_anonymous_and_bearer_tokens_and_refuses_others(
     let Ok(
         Named(signed_caller),
     ) = auth.bind(auth.share(verify), string.into_bytes(take bearer)) else {
-        fail("a hirsel.11 Bearer upgrade credential did not bind")
+        fail("a Bearer upgrade credential did not bind")
     }
     if signed_caller.caller.issuer != 2u8 || signed_caller.caller.subject != b"admin:Rosa Diaz" {
         fail("a valid Bearer token bound the wrong Caller")
@@ -297,7 +297,7 @@ fn binding_accepts_anonymous_and_bearer_tokens_and_refuses_others(
     if let Error(
         Rejected,
     ) = auth.bind(auth.share(verify), b"Bearer guest:0123456789abcdef0123456789abcdef") {} else {
-        fail("a legacy guest credential was accepted under hirsel.11")
+        fail("a legacy guest credential was accepted as a Bearer token")
     }
     if let Error(Rejected) = auth.bind(verify, b"guest:0123456789abcdef0123456789abcdef") {} else {
         fail("a bare guest credential was accepted")
