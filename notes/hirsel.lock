@@ -1,7 +1,7 @@
 // hirsel.lock: written by hirsel; do not edit.
 pkg_v1.Lock(
     packages: [
-        ("hirsel.ai/signaldesk_notes@0", LockRow(
+        ("hirsel.ai/signaldesk_notes_react@0", LockRow(
             kind: Member(
                 version: "0.1.0",
                 dir: ".",

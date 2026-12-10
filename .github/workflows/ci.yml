@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   schedule:
     - cron: '20 3 * * *'
 
@@ -23,6 +24,18 @@ jobs:
         notes
       tests: example
       add-paths: ''
+      checks: |
+        workspace=$(mktemp -d "$RUNNER_TEMP/signaldesk.XXXXXX")
+        trap 'rm -rf "$workspace"' EXIT
+        mkdir "$workspace/react"
+        cp -R example notes "$workspace/react/"
+        git clone --depth 1 --branch main -- https://github.com/hirsel-lang/svelte "$workspace/svelte"
+        cat > "$workspace/hirsel.hcfg" <<'HCFG'
+        pkg_v1.Workspace(
+            members: ["react/example", "react/notes", "svelte/example", "svelte/notes"],
+        )
+        HCFG
+        hirsel lock "$workspace"
 
   build:
     runs-on: ubuntu-24.04

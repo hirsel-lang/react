@@ -61,7 +61,7 @@ pkg_v1.Lock(
             ),
             edges: ["hirsel.ai/aws_sigv4@1", "std@1"],
         )),
-        ("hirsel.ai/signaldesk@0", LockRow(
+        ("hirsel.ai/signaldesk_react@0", LockRow(
             kind: Member(
                 version: "0.1.0",
                 dir: ".",
