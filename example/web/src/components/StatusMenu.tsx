@@ -1,4 +1,4 @@
-// The status control. A move shows at once (the SDK's `incidents.triage` preview) and the
+// The status control. A move shows at once (the SDK's `incidents/triage` preview) and the
 // Place's answer settles it: a refusal — a Viewer's write, or a backwards move — rolls the row
 // back to the Place's own value and says why.
 import { ChevronDown, Lock } from 'lucide-react';

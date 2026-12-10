@@ -9,8 +9,8 @@ import { Input } from './ui/fields';
 
 export function IncidentNotes({ id }: { id: bigint }) {
 	const compute = use(notesCompute);
-	const doc = useMachine(`notes:${id}`, () => compute.open.notes.open([], NOTE_LIMITS));
-	const lines = useView(doc, (m) => m.view.notes.window(0n, NOTE_WINDOW, NOTE_LIMITS), []);
+	const doc = useMachine(`notes:${id}`, () => compute.open.modules.notes.entries.open([], NOTE_LIMITS));
+	const lines = useView(doc, (m) => m.view.modules.notes.entries.window(0n, NOTE_WINDOW, NOTE_LIMITS), []);
 	const [draft, setDraft] = useState('');
 
 	if (doc.tag === 'Unopened' || doc.tag === 'Retired') {
@@ -23,7 +23,7 @@ export function IncidentNotes({ id }: { id: bigint }) {
 		const text = draft.trim();
 		if (!text) return;
 		const at = BigInt(shown.length);
-		const done = doc.step((m) => m.step.notes.apply({ tag: 'Insert', values: [at, text] }, NOTE_LIMITS));
+		const done = doc.step((m) => m.step.modules.notes.entries.apply({ tag: 'Insert', values: [at, text] }, NOTE_LIMITS));
 		if (done.tag === 'Returned' && done.value.tag === 'Ok') setDraft('');
 	}
 
@@ -39,7 +39,7 @@ export function IncidentNotes({ id }: { id: bigint }) {
 								variant="ghost"
 								className="size-6 opacity-60 group-hover:opacity-100"
 								aria-label={`Remove note ${index + 1}`}
-								onClick={() => doc.step((m) => m.step.notes.apply({ tag: 'Remove', value: BigInt(index) }, NOTE_LIMITS))}
+								onClick={() => doc.step((m) => m.step.modules.notes.entries.apply({ tag: 'Remove', value: BigInt(index) }, NOTE_LIMITS))}
 							>
 								<X className="size-3.5" />
 							</Button>

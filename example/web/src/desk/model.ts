@@ -2,25 +2,25 @@
 import type { Payload6 } from '#sdk/codec.js';
 import type { Api } from './place';
 
-type Calls = Api['call'];
+type Calls = Api['call']['modules'];
 type Returned<F extends (...args: never[]) => Promise<unknown>> = Extract<
 	Awaited<ReturnType<F>>,
 	{ tag: 'Returned' }
 >['value'];
 
-export type Draft = Parameters<Calls['incidents']['create']>[0];
-export type EditArgs = Parameters<Calls['incidents']['edit']>[0];
-export type TriageArgs = Parameters<Calls['incidents']['triage']>[0];
+export type Draft = Parameters<Calls['incidents']['entries']['create']>[0];
+export type EditArgs = Parameters<Calls['incidents']['entries']['edit']>[0];
+export type TriageArgs = Parameters<Calls['incidents']['entries']['triage']>[0];
 export type Change = TriageArgs['change'];
 export type Severity = Draft['severity'];
 export type Status = Extract<Change, { tag: 'MoveTo' }>['value'];
-export type Refusal = Extract<Returned<Calls['incidents']['create']>, { tag: 'Error' }>['value'];
+export type Refusal = Extract<Returned<Calls['incidents']['entries']['create']>, { tag: 'Error' }>['value'];
 export type Field = Extract<Refusal, { tag: 'Invalid' }>['values'][0]['tag'];
-export type SignInArgs = Parameters<Calls['auth']['sign_in']>[0];
+export type SignInArgs = Parameters<Calls['auth']['entries']['sign_in']>[0];
 export type Role = SignInArgs['role']['tag'];
-export type SignInError = Extract<Returned<Calls['auth']['sign_in']>, { tag: 'Error' }>['value'];
+export type SignInError = Extract<Returned<Calls['auth']['entries']['sign_in']>, { tag: 'Error' }>['value'];
 
-export type BoardSub = ReturnType<Api['subscribeDecoded']['incidents']['board']>;
+export type BoardSub = ReturnType<Api['subscribeDecoded']['modules']['incidents']['entries']['board']>;
 type BoardSlots = NonNullable<BoardSub['__subscriptionTypes']>['slots'];
 export type Slot = keyof BoardSlots;
 export type BoardRow = BoardSlots['incidents'];
@@ -28,9 +28,9 @@ export type IncidentRow = Extract<BoardRow['value'], { tag: 'Some' }>['value'];
 
 /** The payload of one `activity.stream` event, as the generated codec decodes it. */
 export type Activity = Payload6;
-export type Topic = Parameters<Api['subscribeDecoded']['activity']['stream']>[0];
+export type Topic = Parameters<Api['subscribeDecoded']['modules']['activity']['entries']['stream']>[0];
 
-type RoomHandlers = NonNullable<Parameters<Api['room']['desk']['presence']>[1]>;
+type RoomHandlers = NonNullable<Parameters<Api['room']['modules']['desk']['entries']['presence']>[1]>;
 export type PresenceState = NonNullable<
 	Parameters<NonNullable<RoomHandlers['onPeers']>>[0] extends ReadonlyMap<number, infer P>
 		? P extends { state: infer S }

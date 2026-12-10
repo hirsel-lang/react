@@ -64,6 +64,7 @@ describe('useOutbox', () => {
 		let ids: bigint[] = [];
 		act(() => void (ids = ['a', 'b', 'c'].map((note) => place.api.add(note))));
 		expect(seen().pending).toEqual(['a', 'b', 'c']);
+		expect(box!.pending.map((intent) => intent.entry)).toEqual(['notes/add', 'notes/add', 'notes/add']);
 		act(() => {
 			place.api.settle(ids[0]!, { tag: 'LocalRefusal', value: 'Deadline' });
 			place.api.settle(ids[1]!, { tag: 'LocallyUnknown' });

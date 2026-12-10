@@ -25,7 +25,7 @@ export function previews(api: Api) {
 		ids: readonly bigint[],
 		update: (row: IncidentRow) => IncidentRow | null
 	) => {
-		const board = live(api.subscribeDecoded.incidents.board(undefined));
+		const board = live(api.subscribeDecoded.modules.incidents.entries.board(undefined));
 		for (const id of ids) {
 			const open = projection.get(board, 'incidents', id);
 			if (open?.value.tag === 'Some') {
@@ -42,9 +42,9 @@ export function previews(api: Api) {
 		}
 	};
 	return {
-		'incidents.triage': (args: TriageArgs, projection: Projection, live: Live) =>
+		'incidents/triage': (args: TriageArgs, projection: Projection, live: Live) =>
 			apply(projection, live, args.ids, (row) => changed(row, args.change)),
-		'incidents.remove': (args: { ids: readonly bigint[] }, projection: Projection, live: Live) =>
+		'incidents/remove': (args: { ids: readonly bigint[] }, projection: Projection, live: Live) =>
 			apply(projection, live, args.ids, () => null)
 	};
 }

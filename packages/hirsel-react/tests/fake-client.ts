@@ -52,7 +52,7 @@ export function offlineClient(db: Database) {
 			return () => intentListeners.delete(listener);
 		},
 		pending: (_access: 'arguments') => db.intents.map((intent) => ({ ...intent })),
-		decodeIntent: (intent: StoredIntentLike) => ({ path: 'notes.add', args: new TextDecoder().decode(intent.arguments) }),
+		decodeIntent: (intent: StoredIntentLike) => ({ key: 'notes/add', args: new TextDecoder().decode(intent.arguments) }),
 		acknowledge: async (intent: bigint) => {
 			const at = db.intents.findIndex((item) => idOf(item) === intent && item.phase.tag === 'Retained');
 			if (at < 0) throw new Error('NotRetained');

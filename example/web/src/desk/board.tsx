@@ -57,15 +57,15 @@ function useBoardState(role: Role) {
 	const place = usePlace<DeskPlace['client'], Api>();
 	const api = place.api;
 
-	const open = () => api.subscribeDecoded.incidents.board(undefined);
+	const open = () => api.subscribeDecoded.modules.incidents.entries.board(undefined);
 	const incidents = useLive('board', open, selectIncidents);
 
 	const feed = useEventFeed<Activity>(
 		'activity',
-		() => api.subscribeDecoded.activity.stream({ tag: role === 'Admin' ? 'All' : 'Public' }),
+		() => api.subscribeDecoded.modules.activity.entries.stream({ tag: role === 'Admin' ? 'All' : 'Public' }),
 		60
 	);
-	const room = usePresence<PresenceState, Nudge>('desk', (handlers) => api.room.desk.presence(undefined, handlers));
+	const room = usePresence<PresenceState, Nudge>('desk', (handlers) => api.room.modules.desk.entries.presence(undefined, handlers));
 
 	const viewers: readonly Viewer[] = useMemo(
 		() =>
@@ -77,11 +77,11 @@ function useBoardState(role: Role) {
 		[room.peers, room.self]
 	);
 
-	const create = useAction(api.call.incidents.create);
-	const edit = useAction(api.call.incidents.edit);
-	const triage = useAction(api.call.incidents.triage);
-	const remove = useAction(api.call.incidents.remove);
-	const seed = useAction(api.call.incidents.seed);
+	const create = useAction(api.call.modules.incidents.entries.create);
+	const edit = useAction(api.call.modules.incidents.entries.edit);
+	const triage = useAction(api.call.modules.incidents.entries.triage);
+	const remove = useAction(api.call.modules.incidents.entries.remove);
+	const seed = useAction(api.call.modules.incidents.entries.seed);
 
 	// A triage or removal shows on the board at once through the previews in `previews.ts`.
 	const runTriage = triage.run;

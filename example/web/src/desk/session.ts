@@ -63,7 +63,7 @@ class Desk {
 	async signIn(operator: string, role: Role, passcode: string): Promise<string | null> {
 		const guest = await connect();
 		try {
-			const result = settle(await guest.api.call.auth.sign_in({ operator, role: { tag: role }, passcode }));
+			const result = settle(await guest.api.call.modules.auth.entries.sign_in({ operator, role: { tag: role }, passcode }));
 			if (!result.ok) {
 				if (result.refusal) return signInErrorText[result.refusal.tag];
 				return `Sign-in failed (${result.unknown ?? result.failure}).`;

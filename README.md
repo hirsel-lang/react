@@ -101,15 +101,15 @@ const place = await openPlace({ open: (hooks) => Client.open({ ...hooks, ...gene
 <PlaceProvider place={place}>…</PlaceProvider>
 
 const rows = useLive('board', (changed, ended) =>
-  api.subscribeDecoded.incidents.board(undefined, () => changed(), ended),
+  api.subscribeDecoded.modules.incidents.entries.board(undefined, () => changed(), ended),
   (sub) => readyOr(sub.rows('incidents'), []));
-const feed = useEventFeed('activity', (h) => api.subscribeDecoded.activity.stream({ tag: 'All' }, h), 60);
-const room = usePresence('desk', (h) => api.room.desk.presence(undefined, h));
-const triage = useAction(api.call.incidents.triage);
+const feed = useEventFeed('activity', (h) => api.subscribeDecoded.modules.activity.entries.stream({ tag: 'All' }, h), 60);
+const room = usePresence('desk', (h) => api.room.modules.desk.entries.presence(undefined, h));
+const triage = useAction(api.call.modules.incidents.entries.triage);
 
-const doc = useMachine(`notes:${id}`, () => compute.open.notes.open([], limits));
-const lines = useView(doc, (m) => m.view.notes.window(0n, 50n, limits), []);
-doc.step((m) => m.step.notes.apply({ tag: 'Remove', value: 0n }, limits));
+const doc = useMachine(`notes:${id}`, () => compute.open.modules.notes.entries.open([], limits));
+const lines = useView(doc, (m) => m.view.modules.notes.entries.window(0n, 50n, limits), []);
+doc.step((m) => m.step.modules.notes.entries.apply({ tag: 'Remove', value: 0n }, limits));
 ```
 
 Every hook is typed from the generated SDK. Components that use the same key share one
