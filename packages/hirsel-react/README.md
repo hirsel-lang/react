@@ -23,15 +23,14 @@ hirsel sdk ts . --output src/sdk     # in your Hirsel package
 
 ```tsx
 import { openPlace, PlaceProvider, usePlace, usePlaceStatus } from '@hirsel/react';
-import { Client } from './sdk/client.js';
-import { BrowserStorage } from './sdk/durable-browser.js';
+import { Client } from './client/live.js';
+import { BrowserStorage } from './client/durable-browser.js';
 import { bind, identity, kind, stub, want } from './sdk/entries.js';
-import { Frame } from './sdk/frame.js';
-import { signals } from './sdk/signals.js';
+import { signals } from './client/signals.js';
 
 const place = await openPlace({
   open: (hooks) =>
-    Client.open({ ...hooks, frame: Frame, wants: want, kinds: kind, stubs: stub, identity,
+    Client.open({ ...hooks, wants: want, kinds: kind, stubs: stub, identity,
       storage: new BrowserStorage(hooks.database), credential: async () => token }),
   bind,
   signals: (client, api) => signals(client, { previews })

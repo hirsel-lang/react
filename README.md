@@ -96,14 +96,18 @@ events. The Place enforces this; the UI does not just hide them.
 generates for your Place:
 
 ```tsx
-const place = await openPlace({ open: (hooks) => Client.open({ ...hooks, ...generated }), bind });
+const place = await openPlace({
+  open: (hooks) => Client.open({ ...hooks, ...generated }),
+  bind,
+  signals: (client) => signals(client)
+});
 
 <PlaceProvider place={place}>…</PlaceProvider>
 
-const rows = useLive('board', (changed, ended) =>
-  api.subscribeDecoded.modules.incidents.entries.board(undefined, () => changed(), ended),
+const rows = useLive('board',
+  () => api.subscribeDecoded.modules.incidents.entries.board(undefined),
   (sub) => readyOr(sub.rows('incidents'), []));
-const feed = useEventFeed('activity', (h) => api.subscribeDecoded.modules.activity.entries.stream({ tag: 'All' }, h), 60);
+const feed = useEventFeed('activity', () => api.subscribeDecoded.modules.activity.entries.stream({ tag: 'All' }), 60);
 const room = usePresence('desk', (h) => api.room.modules.desk.entries.presence(undefined, h));
 const triage = useAction(api.call.modules.incidents.entries.triage);
 
