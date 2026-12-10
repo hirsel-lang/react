@@ -22,17 +22,19 @@ fn safe_segment(segment: Bytes) -> bool {
 
 fn content_type(extension: String) -> Option[String] {
     match extension {
-        "js" => Some("text/javascript; charset=utf-8"),
-        "css" => Some("text/css; charset=utf-8"),
-        "html" => Some("text/html; charset=utf-8"),
-        "svg" => Some("image/svg+xml"),
-        "png" => Some("image/png"),
-        "ico" => Some("image/x-icon"),
-        "json" => Some("application/json"),
-        "woff2" => Some("font/woff2"),
-        "txt" => Some("text/plain; charset=utf-8"),
-        "webmanifest" => Some("application/manifest+json"),
-        "wasm" => Some("application/wasm"),
+        "js" | "css" | "html" | "txt" => {
+            let Some(take media) = mime.for_extension(extension) else {
+                return None
+            }
+            Some("\(media); charset=utf-8")
+        },
+        "svg"
+            | "png"
+            | "ico"
+            | "json"
+            | "woff2"
+            | "webmanifest"
+            | "wasm" => mime.for_extension(extension),
         _ => None,
     }
 }
