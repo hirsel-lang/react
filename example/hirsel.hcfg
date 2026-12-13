@@ -1,6 +1,6 @@
 pkg_v1.Package(
     name: "hirsel.ai/signaldesk_react",
-    min_hirsel: "0.5.0",
+    min_hirsel: "0.6.0",
     version: "0.1.0",
     charge: ChargeV1,
     sources: [
@@ -18,10 +18,10 @@ pkg_v1.Package(
             Published(
                 package: "hirsel.ai/mime",
                 major: 1,
-                root: "sha256:297c21de8ed72fbf583954f7b38bc885fbda8e91820d2361821def4a81b55d80",
+                root: "sha256:5a50d0489078424fb2542cff07d6dbe7c48a28506bc1ef877d436d7f9167351c",
                 locator: Git(
                     url: "https://github.com/hirsel-lang/mime",
-                    rev: "9e8e2aa42054aed7f24e193f071c800ddf5e5ef5",
+                    rev: "b5d56358b418f75b6920c70a053bbbd9293a1db4",
                     reference: None,
                     dir: None,
                 ),
@@ -33,13 +33,8 @@ pkg_v1.Package(
             Published(
                 package: "hirsel.ai/assets",
                 major: 1,
-                root: "sha256:0c75c4056e00fae99196ceb9098a7dd45762d88b0a8fce78369a74f45656963a",
-                locator: Git(
-                    url: "https://github.com/hirsel-lang/assets",
-                    rev: "c197a1f0bf607dd200afb3d047f313073ddc232b",
-                    reference: None,
-                    dir: None,
-                ),
+                root: "sha256:824d5d896962e61293cae8f05f16106e01997a035622d4f466f833f6cee25465",
+                locator: Store,
                 authority: [Dir, Stderr],
             ),
         ),

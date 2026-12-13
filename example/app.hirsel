@@ -1,13 +1,14 @@
-// Uncompiled G-160 prep against provisional std/{app,http-app}.hirsel; awaiting Compiler candidate ref.
-// Frontend dev-tool route replacement on a PlaceRef awaits a Place/Site app.tool hook (APP-6).
 pub fn compose() -> app.App {
     let desk = app.place("signaldesk_react", ".")
     let site = http.site("signaldesk.example", desk)
 
-    app.new("signaldesk_react", [
-        app.host(desk),
-        http.publish(site),
-        app.place_assets(desk, "web", "web"),
-        app.sdk(desk, "ts", "web/src/sdk"),
-    ])
+    app.new(
+        "signaldesk_react",
+        [
+            app.host(desk),
+            http.publish(site),
+            app.place_assets(desk, "web", "web/public"),
+            app.sdk(desk, "ts", "web/src/sdk"),
+        ],
+    )
 }
