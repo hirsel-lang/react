@@ -40,7 +40,7 @@ pub type Issuer: send {
     random: Random,
 }
 
-pub type Grant: send = Verify(jwtbind.MacGrant) | Issue(Issuer)
+pub type Grant: send = Verify(runner.jwtbind.MacGrant) | Issue(Issuer)
 
 // Who a bound Caller is, as every entry sees it.
 pub type Operator = Guest | Signed(Role, String)
@@ -92,7 +92,7 @@ pub fn bind(
     let Verify(jwt) = view grant else {
         return Error(Rejected)
     }
-    jwtbind.bind_mac(jwt, credential)
+    runner.jwtbind.bind_mac(jwt, credential)
 }
 
 pub fn valid_name(who: String) -> bool {
@@ -171,7 +171,7 @@ pub fn sign_in(
 
 pub fn share(grant: Grant) -> Grant {
     match view grant {
-        Verify(jwt) => Verify(jwtbind.share_mac(jwt)),
+        Verify(jwt) => Verify(runner.jwtbind.share_mac(jwt)),
         Issue(
             issuer,
         ) => Issue(Issuer(
@@ -199,15 +199,15 @@ pub fn place_keys(random: Random) -> Keys {
     Keys(sign: take sign, verify: take verify)
 }
 
-pub fn verifier(key: Secret, clock: Clock) -> jwtbind.MacVerifier {
-    let mut issuer = jwtbind.issuer_defaults(
+pub fn verifier(key: Secret, clock: Clock) -> runner.jwtbind.MacVerifier {
+    let mut issuer = runner.jwtbind.issuer_defaults(
         string.from(ISS),
         string.from(AUD),
         SIGNED,
         std.jwt.allow(Hs256),
     )
     issuer.max_life_s = TOKEN_LIFE_S
-    let mut macs: List[jwtbind.MacKey] = list.new()
-    list.push(mut macs, jwtbind.MacKey(kid: string.from(KID), key: secret.share(key)))
-    result.unwrap(jwtbind.mac_verifier(take issuer, take macs, clock))
+    let mut macs: List[runner.jwtbind.MacKey] = list.new()
+    list.push(mut macs, runner.jwtbind.MacKey(kid: string.from(KID), key: secret.share(key)))
+    result.unwrap(runner.jwtbind.mac_verifier(take issuer, take macs, clock))
 }

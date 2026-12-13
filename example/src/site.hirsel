@@ -44,17 +44,16 @@ fn shell() -> Option[assets.SiteAsset] {
 }
 
 pub fn respond(
-    method: Bytes,
-    target: Bytes,
+    req: std.http.Request,
     dir: Dir,
     path: String,
-    report: Option[Stderr],
+    report: Stderr,
 ) -> Result[std.http.Response, std.http.HandlerError] waits {
     assets.respond_site(
-        method,
-        target,
+        std.http.method(req),
+        std.http.target(req),
         assets.Site(dir, path: string.from(path), find: find, sdk: false),
-        report,
+        Some(report),
     )
 }
 
