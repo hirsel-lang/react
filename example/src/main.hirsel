@@ -180,6 +180,56 @@ pub fn replay() -> runner.ReplayEntry[Grant, Tables] {
     runner.replay_entry(code.describe(register), code.describe(schema), policy().allowance)
 }
 
+pub type Seed = auth.Grant
+
+pub type App = ()
+
+/// The Place's serving input: sessions bind through `auth.bind`, a signing key drawn for
+/// this start backs the mints, `web` serves the compiled app, and `--origin` adds a browser
+/// origin beside the page's own loopback origins. No triggers are declared, so there is no
+/// trigger author.
+pub fn configure(
+    net: Net,
+    web: Dir,
+    auth_clock: Clock,
+    auth_random: Random,
+    trace: Telemetry,
+    a: Args,
+    report: Stderr,
+) -> Result[runner.ServingConfig[Grant, Tables, Seed, App], Exit] {
+    let invalid = Exit(status: 2u8)
+    let Serving(address: _, origins: take origins) = serving_args(a)?
+    let origin = std.http_origin.origin_policy(take origins, false) ?=> |_error| invalid
+    let auth.Keys(sign: take key, verify: take check) = auth.place_keys(auth_random)
+    let verifier = auth.verifier(take check, auth_clock)
+    let mut config: runner.ServingConfig[
+        Grant,
+        Tables,
+        Seed,
+        App,
+    ] = runner.authenticated(
+        net,
+        trace,
+        runner.wire(code.describe(auth.bind), jwtbind.BIND_BYTES, jwtbind.BIND_STEPS),
+        grants(take key, verifier, auth_clock, auth_random),
+        None,
+    )?
+    let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
+    session.n_granted = 1048576u64
+    session.socket = std.wsock.defaults(take origin)
+    runner.serve_session(mut config, take session)
+    runner.serve_max_sessions(mut config, MAX_SESSIONS)
+    if !runner.serve_room_relay(mut config, 1u64, ROOM_PEERS, 0u32, ROOM_ARGS) {
+        return Error(invalid)
+    }
+    runner.serve_publisher_bytes(mut config, Some(8388608u64))
+    runner.serve_stop(mut config, runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS))
+    runner.serve_http(mut config, runner.fallback_http(web, "dist", None, report))
+    Ok(take config)
+}
+
+// The local process entry until the hosted driver owns serving: the Store side from
+// `policy()` and the serving side from `configure` alone, on the `--listen` address.
 pub fn main(
     data: Dir,
     web: Dir,
@@ -203,26 +253,25 @@ pub fn main(
                 errors,
                 tasks,
                 scoped fn(take stop: Receiver[()]) -> Result[runner.Ended, runner.MainError] waits {
-                    let configured = setup(
-                        data,
-                        web,
-                        net,
-                        clock,
-                        random,
-                        tasks,
-                        runner.launch_selection(args) ?=> Usage,
-                        errors,
-                        telemetry,
-                    )
+                    let selection = runner.launch_selection(args) ?=> Usage
                     if let Some(take candidate) = runner.launch_prepare_args(args) ?=> Usage {
                         let runner.PrepareArgs(
                             attempt: take attempt,
                             digest: take digest,
                             fates: take fates,
                         ) = take candidate
+                        let setup = prepare_setup(
+                            data,
+                            net,
+                            clock,
+                            random,
+                            tasks,
+                            take selection,
+                            telemetry,
+                        )
                         return Ok(
                             runner.prepare_place(
-                                take configured,
+                                take setup,
                                 take attempt,
                                 take digest,
                                 take fates,
@@ -231,10 +280,25 @@ pub fn main(
                                 ?=> Start,
                         )
                     }
-                    let served = serving(take configured, args)?
+                    let Serving(address: address, origins: _) = serving_args(args) ?=> Usage
+                    let served = configure(net, web, clock, random, telemetry, args, errors)
+                        ?=> Usage
+                    let place = runner.serving_place_config(
+                        runner.disk_backing(data),
+                        take selection,
+                        code.describe(register),
+                        code.describe(schema),
+                        policy(),
+                        Network(address),
+                        tasks,
+                        clock,
+                        random,
+                        take served,
+                    )
+                        ?=> Start
                     Ok(
                         runner.operate_report(
-                            take served,
+                            take place,
                             take stop,
                             result.unwrap(runner.status_root()),
                             None,
@@ -248,16 +312,14 @@ pub fn main(
     )
 }
 
-// What an install and serving share. The serving arguments come in `serving`.
-fn setup(
+// The Store side a local prepare child opens: `prepare_place` still takes a PlaceSetup.
+fn prepare_setup(
     data: Dir,
-    web: Dir,
     net: Net,
     clock: Clock,
     random: Random,
     tasks: Tasks,
     take selection: runner.Selection,
-    errors: Stderr,
     telemetry: Telemetry,
 ) -> runner.PlaceSetup[auth.Grant, model.Tables, ()] {
     let runner.StorePolicy(
@@ -265,8 +327,6 @@ fn setup(
         triggers: take triggers,
         allowance: allowance,
     ) = policy()
-    let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
-    session.n_granted = 1048576u64
     runner.PlaceSetup(
         startup: None,
         backing: runner.disk_backing(data),
@@ -275,7 +335,7 @@ fn setup(
         place: code.describe(register),
         n_place: allowance,
         schema: code.describe(schema),
-        session: take session,
+        session: runner.wire_defaults(65536u64, std.http_origin.native_origin()),
         max_sessions: MAX_SESSIONS,
         proxies: list.new(),
         publisher_bytes: Some(8388608u64),
@@ -288,36 +348,7 @@ fn setup(
         stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS),
         trigger_entries: take triggers,
         idle: None,
-        http: Some(runner.fallback_http(web, "dist", None, errors)),
+        http: None,
         members: None,
     )
-}
-
-// The serving config: the listener and origins from `args`, then the binding and mints over a
-// signing key drawn for this start.
-fn serving(
-    take configured: runner.PlaceSetup[auth.Grant, model.Tables, ()],
-    args: Args,
-) -> Result[runner.PlaceConfig[auth.Grant, model.Tables, auth.Grant, ()], runner.MainError] {
-    let mut p = take configured
-    let Serving(address: address, origins: take origins) = serving_args(args) ?=> Usage
-    let origin = std.http_origin.origin_policy(take origins, false)
-        ?=> |_error| Usage(Exit(status: 2u8))
-    p.listen = Network(address)
-    p.session.socket = std.wsock.defaults(take origin)
-    let auth.Keys(sign: take key, verify: take check) = auth.place_keys(p.random)
-    let verifier = auth.verifier(take check, p.clock)
-    let clock = p.clock
-    let random = p.random
-    let mut config = runner.place_config(
-        take p,
-        Some(runner.wire(code.describe(auth.bind), jwtbind.BIND_BYTES, jwtbind.BIND_STEPS)),
-        Some(grants(take key, verifier, clock, random)),
-        None,
-    )
-        ?=> Start
-    config
-        .session
-        .n_relay = option.unwrap(runner.room_relay_bytes(config, 1u64, ROOM_PEERS, 0u32, ROOM_ARGS))
-    Ok(take config)
 }
