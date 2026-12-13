@@ -1,7 +1,5 @@
 // SignalDesk: one Place serves the compiled app, the `/hirsel` WebSocket and
 // `/hirsel/status` on a single port. There is no other server.
-const PLACE_BYTES: u64 = 16777216u64
-
 const MAX_SESSIONS: u64 = 64u64
 
 const ROOM_ARGS: u64 = 64u64
@@ -12,7 +10,23 @@ const DEFAULT_PORT: u16 = 7900u16
 
 const STOP_GRACE_MS: u64 = 2000u64
 
-fn register(mut r: runner.Registry[auth.Grant, model.Tables]) -> Result[(), runner.RegisterError] {
+pub type Grant = auth.Grant
+
+pub type Tables = model.Tables
+
+pub fn schema(mut d: store.Declare) -> Result[Tables, store.Error] {
+    model.schema(mut d)
+}
+
+pub fn policy() -> runner.StorePolicy {
+    runner.StorePolicy(
+        settings: store.default_settings(),
+        triggers: runner.triggers.empty_entries(),
+        allowance: 16777216u64,
+    )
+}
+
+pub fn register(mut r: runner.Registry[Grant, Tables]) -> Result[(), runner.RegisterError] {
     runner.http_fallback(mut r, site.respond)
     runner.granted(mut r, code.describe(auth.sign_in), 262144u64, runner.DEFAULT_STEPS)?
     let limits = runner.EventLimits(count: 64u32, byte_count: 65536u64)
@@ -162,8 +176,8 @@ fn serving_args(a: Args) -> Result[Serving, Exit] {
     Ok(Serving(address: address, origins: take origins))
 }
 
-pub fn replay() -> runner.ReplayEntry[auth.Grant, model.Tables] {
-    runner.replay_entry(code.describe(register), code.describe(model.schema), PLACE_BYTES)
+pub fn replay() -> runner.ReplayEntry[Grant, Tables] {
+    runner.replay_entry(code.describe(register), code.describe(schema), policy().allowance)
 }
 
 pub fn main(
@@ -182,7 +196,7 @@ pub fn main(
         args,
         clock,
         code.describe(register),
-        code.describe(model.schema),
+        code.describe(schema),
         scoped fn() -> Result[(), Exit] waits {
             runner.serve_main(
                 process,
@@ -246,16 +260,21 @@ fn setup(
     errors: Stderr,
     telemetry: Telemetry,
 ) -> runner.PlaceSetup[auth.Grant, model.Tables, ()] {
+    let runner.StorePolicy(
+        settings: take settings,
+        triggers: take triggers,
+        allowance: allowance,
+    ) = policy()
     let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
     session.n_granted = 1048576u64
     runner.PlaceSetup(
         startup: None,
         backing: runner.disk_backing(data),
-        sizes: store.default_settings(),
+        sizes: take settings,
         selection: take selection,
         place: code.describe(register),
-        n_place: PLACE_BYTES,
-        schema: code.describe(model.schema),
+        n_place: allowance,
+        schema: code.describe(schema),
         session: take session,
         max_sessions: MAX_SESSIONS,
         proxies: list.new(),
@@ -267,7 +286,7 @@ fn setup(
         random: random,
         telemetry: telemetry,
         stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS),
-        trigger_entries: runner.triggers.empty_entries(),
+        trigger_entries: take triggers,
         idle: None,
         http: Some(runner.fallback_http(web, "dist", None, errors)),
         members: None,

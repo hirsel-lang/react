@@ -8,7 +8,7 @@ pub fn compose() -> app.App {
             app.host(desk),
             http.publish(site),
             app.place_assets(desk, "web", "web/public"),
-            app.sdk(desk, "ts", "web/src/sdk"),
+            app.sdk(desk, "ts", "web/src/hirsel/desk"),
         ],
     )
 }
