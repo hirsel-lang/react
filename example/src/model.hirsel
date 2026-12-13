@@ -23,10 +23,8 @@ pub type Tables: shareable + send {
 }
 
 pub fn schema(mut declaration: store.Declare) -> Result[Tables, store.Error] {
-    let row: std.codec.Codec[Incident] = std.codec.of()
-    let open = store.declare_table(mut declaration, "incidents", std.codec.key_u64(), row)?
-    let hidden: std.codec.Codec[Incident] = std.codec.of()
-    let closed = store.declare_table(mut declaration, "restricted", std.codec.key_u64(), hidden)?
+    let open: store.TableDecl[u64, Incident] = store.declare_table(mut declaration, "incidents")?
+    let closed: store.TableDecl[u64, Incident] = store.declare_table(mut declaration, "restricted")?
     let counter: std.codec.Codec[u64] = std.codec.of()
     let next_id = store.declare_cell(mut declaration, "next_id", counter)?
     Ok(Tables(
