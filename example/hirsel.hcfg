@@ -4,7 +4,7 @@ pkg_v1.Package(
     version: "0.1.0",
     charge: ChargeV1,
     sources: [
-        ("src/main.hirsel", "main"),
+        ("src/signaldesk_react.hirsel", "signaldesk_react"),
         ("src/model.hirsel", "model"),
         ("src/auth.hirsel", "auth"),
         ("src/incidents.hirsel", "incidents"),
@@ -61,7 +61,7 @@ pkg_v1.Package(
                 Telemetry,
             ],
         )),
-        exports: Some([("replay", Export(role: Replay, function: "replay"))]),
+        exports: Some([("replay", Export(role: Replay, module: Some("signaldesk_react"), function: "replay"))]),
         grants: Some([
             Dir(".data"),
             ReadOnlyDir("web"),
@@ -74,6 +74,6 @@ pkg_v1.Package(
             Net(Listen(cidr: "127.0.0.1/32", first_port: 0, last_port: 65535)),
         ]),
     )),
-    tests: Some(Tests(sources: [("src/tests.hirsel", "main")], root_limit: Some(268435456),
+    tests: Some(Tests(sources: [("src/tests.hirsel", "signaldesk_react")], root_limit: Some(268435456),
         grants: [Clock, Random], runs: [])),
 )

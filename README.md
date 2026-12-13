@@ -14,7 +14,7 @@ packages/hirsel-react/      @hirsel/react: hooks for a Place (connection, live d
 example/                    SignalDesk
   hirsel.hcfg               the Hirsel package: sources, grants, tests
   src/                      the Place, split by responsibility
-    main.hirsel             registration, grants, listener, Place config
+    signaldesk_react.hirsel registration, grants, listener, Place config
     model.hirsel            tables, field validation and typed refusals
     incidents.hirsel        create, edit, triage, remove, seed, and the board query
     activity.hirsel         the live activity feed (Public and All topics)
