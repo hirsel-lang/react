@@ -124,7 +124,7 @@ and `doc.step` bumps the version every `useView` re-reads on.
 ## Tests
 
 ```sh
-cd example && hirsel check . && hirsel test && hirsel audit   # the Place
+cd example && hirsel check . && hirsel test . --all && hirsel audit   # the Place
 npm test                                                     # adapter unit tests
 npm run check                                                # tsc for the adapter, app and E2E
 npm run e2e                                                  # Playwright; needs a running Place on :7900
