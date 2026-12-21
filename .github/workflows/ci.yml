@@ -17,25 +17,26 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@eeeda9776ad1305c35e17d9a0a47b491930e57c1
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
     with:
       paths: |-
         example
         notes
-      tests: example
-      add-paths: ''
+      tests: example --grant Clock --grant Random
+      floors: '{"example --grant Clock --grant Random": 6}'
       checks: |
         workspace=$(mktemp -d "$RUNNER_TEMP/signaldesk.XXXXXX")
         trap 'rm -rf "$workspace"' EXIT
         mkdir "$workspace/react"
         cp -R example notes "$workspace/react/"
         git clone --depth 1 --branch main -- https://github.com/hirsel-lang/svelte "$workspace/svelte"
-        cat > "$workspace/hirsel.hcfg" <<'HCFG'
+        cat > "$workspace/hirsel.hdata" <<'HDATA'
         pkg_v1.Workspace(
             members: ["react/example", "react/notes", "svelte/example", "svelte/notes"],
         )
-        HCFG
-        hirsel lock "$workspace"
+        HDATA
+        # Both apps pin the same packages, so this repository's store locks the shared workspace offline.
+        hirsel lock "$workspace" --package-store "$RUNNER_TEMP/hirsel-packages"
 
   build:
     runs-on: ubuntu-24.04

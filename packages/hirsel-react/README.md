@@ -160,7 +160,7 @@ change, so `useMemo([room.peers])` sees each change.
 
 ## Compute machines: `useMachine` and `useView`
 
-A Wasm32 compute artifact that names a state type (`compute_state` in `hirsel.hcfg`) opens
+A Wasm32 compute artifact that names a state type (`compute_state` in `hirsel.hdata`) opens
 **machines**: one instance holding one state between calls. `hirsel sdk ts . --target
 wasm32-unknown-unknown --output src/compute` generates the typed binding. The hooks share one
 machine per key and re-render its readers each time a step returns.

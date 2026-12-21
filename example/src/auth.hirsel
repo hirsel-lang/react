@@ -35,7 +35,7 @@ pub type Session: codec + send {
 pub type SignInError: codec + send = BadName | BadPasscode | Unavailable
 
 pub type Issuer: send {
-    key: Secret,
+    key: Secret[Bytes],
     clock: Clock,
     random: Random,
 }
@@ -183,8 +183,8 @@ pub fn share(grant: Grant) -> Grant {
 }
 
 pub type Keys: send {
-    sign: Secret,
-    verify: Secret,
+    sign: Secret[Bytes],
+    verify: Secret[Bytes],
 }
 
 // One random HS256 key per Place start. `sign_in` holds it for `mac` (sign and verify);
@@ -199,7 +199,7 @@ pub fn place_keys(random: Random) -> Keys {
     Keys(sign: take sign, verify: take verify)
 }
 
-pub fn verifier(key: Secret, clock: Clock) -> jwtbind.MacVerifier {
+pub fn verifier(key: Secret[Bytes], clock: Clock) -> jwtbind.MacVerifier {
     let mut issuer = jwtbind.issuer_defaults(
         string.from(ISS),
         string.from(AUD),

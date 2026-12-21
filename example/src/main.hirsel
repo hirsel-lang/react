@@ -13,7 +13,7 @@ const DEFAULT_PORT: u16 = 7900u16
 const STOP_GRACE_MS: u64 = 2000u64
 
 fn register(mut r: runner.Registry[auth.Grant, model.Tables]) -> Result[(), runner.RegisterError] {
-    runner.site_http(mut r, site.respond)
+    runner.http_fallback(mut r, site.respond)
     runner.granted(mut r, code.describe(auth.sign_in), 262144u64, runner.DEFAULT_STEPS)?
     let limits = runner.EventLimits(count: 64u32, byte_count: 65536u64)
     runner.transact_emitting_recovered(
@@ -79,7 +79,7 @@ fn mint(seed: auth.Grant, _tables: model.Tables, _input: ()) -> Result[auth.Gran
 }
 
 fn grants(
-    take key: Secret,
+    take key: Secret[Bytes],
     verifier: jwtbind.MacVerifier,
     clock: Clock,
     random: Random,
@@ -156,7 +156,7 @@ fn serving_args(a: Args) -> Result[Serving, Exit] {
     // The page the Place serves itself, by either loopback name.
     for host in ["http://127.0.0.1:", "http://localhost:"] {
         let mut origin = string.from(host)
-        string.push_u64(mut origin, (int.widen(address.port) : u64))
+        string.push(mut origin, "\(address.port)")
         list.push(mut origins, take origin)
     }
     Ok(Serving(address: address, origins: take origins))
@@ -197,6 +197,7 @@ pub fn main(
                         random,
                         tasks,
                         runner.launch_selection(args) ?=> Usage,
+                        errors,
                         telemetry,
                     )
                     if let Some(take candidate) = runner.launch_prepare_args(args) ?=> Usage {
@@ -242,13 +243,12 @@ fn setup(
     random: Random,
     tasks: Tasks,
     take selection: runner.Selection,
+    errors: Stderr,
     telemetry: Telemetry,
 ) -> runner.PlaceSetup[auth.Grant, model.Tables, ()] {
     let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
-    session.site = Some(runner.SiteMount(dir: web, path: "dist", handler: RegisteredResponder))
     session.n_granted = 1048576u64
     runner.PlaceSetup(
-        startup: None,
         backing: runner.disk_backing(data),
         sizes: store.default_settings(),
         selection: take selection,
@@ -268,7 +268,7 @@ fn setup(
         stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS),
         trigger_entries: runner.triggers.empty_entries(),
         idle: None,
-        http: None,
+        http: Some(runner.fallback_http(web, "dist", None, errors)),
         members: None,
     )
 }
