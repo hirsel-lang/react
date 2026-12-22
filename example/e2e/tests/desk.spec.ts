@@ -61,14 +61,37 @@ async function move(page: Page, target: Locator, status: string) {
 	await page.getByTestId(`move-${status}`).click();
 }
 
+async function create(page: Page, title: string): Promise<string> {
+	await page.goto('/');
+	await page.getByTestId('new-incident').click();
+	await page.getByTestId('incident-form').getByLabel('Title').fill(title);
+	await page.getByTestId('incident-form').getByLabel('Service').fill('ledger-db');
+	await page.getByTestId('incident-form').getByLabel('Summary').fill('Created by the outage test.');
+	await page.getByTestId('save-incident').click();
+	await expect(page).toHaveURL(/\/incidents\/\d+$/);
+	return page.url().split('/').at(-1) ?? '';
+}
+
+async function boardIds(page: Page): Promise<(string | null)[]> {
+	return page.getByTestId('incident-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-id')));
+}
+
 test.describe.serial('SignalDesk on one Place', () => {
 	let rosa: Page;
 	let mina: Page;
 	let theo: Page;
 	let contexts: BrowserContext[] = [];
-	const minaSockets: WebSocketRoute[] = [];
+	const minaSockets: { page: WebSocketRoute; server: WebSocketRoute }[] = [];
+	let minaOffline = false;
 	const title = `Disk pressure on ledger ${run}`;
 	let id = '';
+
+	/** Drops Mina's socket at both ends. A browser may only close with 1000 or 3000-4999; Playwright hides the refusal of any other code and the Place keeps the session. */
+	async function dropMina() {
+		const socket = minaSockets.at(-1)!;
+		await socket.page.close({ code: 1001, reason: 'test drop' });
+		await socket.server.close({ code: 3001, reason: 'test drop' });
+	}
 
 	test.beforeAll(async ({ browser }) => {
 		const a = await open(browser, 'rosa');
@@ -80,8 +103,11 @@ test.describe.serial('SignalDesk on one Place', () => {
 		theo = c.page;
 		// Mina's socket runs through a pass-through route so the test can drop it later.
 		await mina.routeWebSocket(/\/hirsel$/, (socket) => {
-			socket.connectToServer();
-			minaSockets.push(socket);
+			if (minaOffline) {
+				void socket.close({ code: 1001, reason: 'test outage' });
+				return;
+			}
+			minaSockets.push({ page: socket, server: socket.connectToServer() });
 		});
 	});
 
@@ -215,7 +241,7 @@ test.describe.serial('SignalDesk on one Place', () => {
 
 	test('a dropped socket reconnects and the feed marks the gap', async () => {
 		const before = await mina.getByTestId('feed-gap').count();
-		await minaSockets.at(-1)?.close({ code: 1001, reason: 'test drop' });
+		await dropMina();
 		await expect(mina.getByTestId('connection')).toHaveAttribute('data-state', 'Ready');
 		await expect(mina.getByTestId('feed-gap')).toHaveCount(before + 1);
 		// Events after the reconnect land above the gap.
@@ -231,6 +257,58 @@ test.describe.serial('SignalDesk on one Place', () => {
 		await rosa.reload();
 		await expect(rosa.getByTestId('sheet-title')).toHaveText(`${title} (EU)`);
 		await expect(rosa.getByTestId('connection')).toHaveAttribute('data-state', 'Ready');
+	});
+
+	test('a client that was offline ends with the Place’s board, one gap and no replayed or repeated events', async () => {
+		const desk = (page: Page) => page.locator('header [data-testid="peer"][data-name="Mina Okafor"]');
+		const feed = mina.getByTestId('feed').locator('li');
+		const doomed = await create(rosa, `Removed while away ${run}`);
+		await expect(rowById(mina, doomed)).toBeVisible();
+		await expect(mina.getByTestId('feed-entry').first()).toHaveAttribute('data-id', doomed);
+		const gaps = await mina.getByTestId('feed-gap').count();
+
+		minaOffline = true;
+		await dropMina();
+		await expect(mina.getByTestId('connection')).not.toHaveAttribute('data-state', 'Ready');
+		await expect(desk(rosa)).toHaveCount(0);
+
+		// Everything here commits while Mina cannot hear it.
+		await rosa.getByTestId('remove-incident').click();
+		await rosa.getByTestId('confirm-remove').click();
+		await expect(rosa).toHaveURL(/\/$/);
+		const added = await create(rosa, `Opened while away ${run}`);
+		await rosa.goto('/');
+		await showAll(rosa);
+		const theirs = rowById(rosa, added);
+		await move(rosa, theirs, 'Investigating');
+		await expect(rosa.getByTestId('feed-entry').first()).toContainText('moved to Investigating');
+		// A lost connection withdraws the board's image: no stale row stays up.
+		await expect(mina.getByTestId('incident-row')).toHaveCount(0);
+
+		minaOffline = false;
+		await expect(mina.getByTestId('connection')).toHaveAttribute('data-state', 'Ready', { timeout: 40_000 });
+		await expect(rowById(mina, added).locator('[data-status]')).toHaveAttribute('data-status', 'Investigating');
+		await expect(rowById(mina, doomed)).toHaveCount(0);
+		expect(await boardIds(mina)).toEqual(await boardIds(rosa));
+		await expect(desk(rosa)).toHaveCount(1);
+
+		// A second drop with nothing heard in between leaves the one gap.
+		await dropMina();
+		await expect(mina.getByTestId('connection')).not.toHaveAttribute('data-state', 'Ready');
+		await expect(mina.getByTestId('connection')).toHaveAttribute('data-state', 'Ready', { timeout: 40_000 });
+		await expect(mina.getByTestId('feed-gap')).toHaveCount(gaps + 1);
+
+		for (const status of ['Mitigated', 'Investigating', 'Resolved']) {
+			await move(rosa, theirs, status);
+			await expect(rosa.getByTestId('feed-entry').first()).toContainText(`moved to ${status}`);
+		}
+		await expect(feed.nth(0)).toContainText(`Rosa Diaz moved to Resolved #${added}`);
+		await expect(feed.nth(1)).toContainText(`Rosa Diaz moved to Investigating #${added}`);
+		await expect(feed.nth(2)).toContainText(`Rosa Diaz moved to Mitigated #${added}`);
+		await expect(feed.nth(3)).toHaveAttribute('data-testid', 'feed-gap');
+		await expect(feed.nth(4)).toContainText(`Rosa Diaz opened #${doomed}`);
+		await expect(mina.locator(`[data-testid="feed-entry"][data-id="${added}"]`)).toHaveCount(3);
+		await expect(rowById(mina, added).locator('[data-status]')).toHaveAttribute('data-status', 'Resolved');
 	});
 
 	test('a viewer sees only public incidents, and the Place refuses every write', async () => {
@@ -323,5 +401,18 @@ test.describe.serial('SignalDesk on one Place', () => {
 		await expect(html).toHaveClass(dark ? /^(?!.*\bdark\b)/ : /\bdark\b/);
 		await rosa.getByTestId('theme-toggle').click();
 		await expect(html).toHaveClass(dark ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+	});
+
+	test('signing out and closing a tab both leave the desk', async () => {
+		const peer = (name: string) => rosa.locator(`header [data-testid="peer"][data-name="${name}"]`);
+		await expect(peer('Mina Okafor')).toHaveCount(1);
+		await expect(peer('Theo Brandt')).toHaveCount(1);
+		await mina.getByTestId('account').click();
+		await mina.getByTestId('sign-out').click();
+		await expect(mina.getByTestId('sign-in-submit')).toBeVisible();
+		await expect(peer('Mina Okafor')).toHaveCount(0);
+		await theo.close();
+		await expect(peer('Theo Brandt')).toHaveCount(0);
+		await expect(peer('Rosa Diaz')).toHaveCount(1);
 	});
 });
