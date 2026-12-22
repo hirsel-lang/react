@@ -17,8 +17,15 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@d79357e1803a2e467b1b305fddef380dac0c26b2
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@de81aaf202f6e4f8bf4fd2fd3b3295b92bf8b273
     with:
+      required: |-
+        hirsel.ai/signaldesk_react@0/main/a_refused_transition_leaves_the_whole_batch_untouched
+        hirsel.ai/signaldesk_react@0/main/a_viewer_cannot_write_and_a_refused_write_changes_nothing
+        hirsel.ai/signaldesk_react@0/main/binding_accepts_anonymous_and_bearer_tokens_and_refuses_others
+        hirsel.ai/signaldesk_react@0/main/invalid_fields_are_refused_by_name
+        hirsel.ai/signaldesk_react@0/main/restricting_an_incident_moves_it_out_of_the_viewer_table
+        hirsel.ai/signaldesk_react@0/main/the_site_serves_files_and_falls_back_to_the_shell
       paths: |-
         example
         notes
@@ -49,9 +56,9 @@ jobs:
           node-version: 24
           cache: npm
 
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@d79357e1803a2e467b1b305fddef380dac0c26b2
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@de81aaf202f6e4f8bf4fd2fd3b3295b92bf8b273
 
-      - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@d79357e1803a2e467b1b305fddef380dac0c26b2
+      - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@de81aaf202f6e4f8bf4fd2fd3b3295b92bf8b273
 
       - run: npm ci
 
