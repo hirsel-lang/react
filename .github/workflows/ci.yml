@@ -78,10 +78,14 @@ jobs:
       - name: Build the app
         run: npm run build -w signaldesk-web
 
+      - name: Build the Place
+        working-directory: example
+        run: hirsel build . --frozen --compile-timeout 16m -o "$RUNNER_TEMP/place"
+
       - name: Start the Place
         working-directory: example
         run: |
-          nohup hirsel run . -- --listen 127.0.0.1:7900 > "$RUNNER_TEMP/place.log" 2>&1 &
+          nohup "$RUNNER_TEMP/place" --listen 127.0.0.1:7900 > "$RUNNER_TEMP/place.log" 2>&1 &
           curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:7900/hirsel/status
 
       - name: Install Chromium
