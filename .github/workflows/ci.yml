@@ -38,7 +38,9 @@ jobs:
         trap 'rm -rf "$workspace"' EXIT
         mkdir "$workspace/react"
         cp -R example notes "$workspace/react/"
-        git clone --depth 1 --branch main -- https://github.com/hirsel-lang/svelte "$workspace/svelte"
+        git init -q "$workspace/svelte"
+        git -C "$workspace/svelte" fetch --depth 1 https://github.com/hirsel-lang/svelte 09d86328dd6c2c1c8824649b3dcf9096eefe1224
+        git -C "$workspace/svelte" checkout -q --detach FETCH_HEAD
         cat > "$workspace/hirsel.hdata" <<'HDATA'
         pkg_v1.Workspace(
             members: ["react/example", "react/notes", "svelte/example", "svelte/notes"],
