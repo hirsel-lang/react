@@ -286,7 +286,7 @@ fn serving(
     p.listen = Network(address)
     p.session.socket = std.wsock.defaults(take origin)
     let auth.Keys(sign: take key, verify: take check) = auth.place_keys(p.random)
-    let verifier = auth.verifier(take check, p.clock)
+    let verifier = auth.verifier(check, p.clock)
     let clock = p.clock
     let random = p.random
     let mut config = runner.place_config(

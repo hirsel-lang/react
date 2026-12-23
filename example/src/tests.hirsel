@@ -268,7 +268,7 @@ fn binding_accepts_anonymous_and_bearer_tokens_and_refuses_others(
     random: Random,
 ) -> Result[(), ()] {
     let auth.Keys(sign: take sign_key, verify: take verify_key) = auth.place_keys(random)
-    let verifier = auth.verifier(take verify_key, clock)
+    let verifier = auth.verifier(verify_key, clock)
     let verify: auth.Grant = Verify(jwtbind.mac_grant(verifier))
     let issue: auth.Grant = Issue(auth.Issuer(key: take sign_key, clock: clock, random: random))
     if let Ok(Anonymous) = auth.bind(auth.share(verify), b"") {} else {
