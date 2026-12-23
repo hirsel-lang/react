@@ -19,6 +19,8 @@ jobs:
   laws:
     uses: hirsel-lang/.github/.github/workflows/package-laws.yml@cb2721d8d03a49262cef300103c831ff777bc34f
     with:
+      seed: bootstrap-ccd1dfb6
+      seed-sha256: abe861cc137cd7ad2eec7a57b116a369d14a0bf628766b9a5f2a165c847eb50d
       required: |-
         hirsel.ai/signaldesk_react@0/main/a_refused_transition_leaves_the_whole_batch_untouched
         hirsel.ai/signaldesk_react@0/main/a_viewer_cannot_write_and_a_refused_write_changes_nothing
@@ -57,6 +59,9 @@ jobs:
           cache: npm
 
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@cb2721d8d03a49262cef300103c831ff777bc34f
+        with:
+          seed: bootstrap-ccd1dfb6
+          sha256: abe861cc137cd7ad2eec7a57b116a369d14a0bf628766b9a5f2a165c847eb50d
 
       - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@cb2721d8d03a49262cef300103c831ff777bc34f
 
