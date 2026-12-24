@@ -89,25 +89,19 @@ jobs:
         working-directory: example
         run: hirsel build . --frozen --compile-timeout 16m -o "$RUNNER_TEMP/place"
 
-      - name: Start the Place
-        working-directory: example
-        run: |
-          nohup "$RUNNER_TEMP/place" --listen 127.0.0.1:7900 > "$RUNNER_TEMP/place.log" 2>&1 &
-          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:7900/hirsel/status
-
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
         working-directory: example/e2e
 
       - name: End-to-end tests
+        env:
+          SIGNALDESK_PLACE: ${{ runner.temp }}/place
         run: npm run e2e
 
-      - name: Upload logs and traces
+      - name: Upload traces
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/place.log
-            example/e2e/test-results/
+          path: example/e2e/test-results/
           if-no-files-found: ignore
