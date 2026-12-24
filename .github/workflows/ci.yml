@@ -17,10 +17,10 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@cb2721d8d03a49262cef300103c831ff777bc34f
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@2539bbe784d09a2adb3938eebacefaf711d8a0f7
     with:
-      seed: bootstrap-f6e2ac89
-      seed-sha256: 2f310795e2eb3fce91500b24ed748910ea4832680ce69d81d5a9fe9891bf8eb1
+      seed: bootstrap-4fc037ac
+      seed-sha256: f322eee87edaff6a3b755334ac0e4b366bb0663721168bd46ad524aa42fd65ee
       required: |-
         hirsel.ai/signaldesk_react@0/main/a_refused_transition_leaves_the_whole_batch_untouched
         hirsel.ai/signaldesk_react@0/main/a_viewer_cannot_write_and_a_refused_write_changes_nothing
@@ -39,7 +39,7 @@ jobs:
         mkdir "$workspace/react"
         cp -R example notes "$workspace/react/"
         git init -q "$workspace/svelte"
-        git -C "$workspace/svelte" fetch --depth 1 https://github.com/hirsel-lang/svelte 09d86328dd6c2c1c8824649b3dcf9096eefe1224
+        git -C "$workspace/svelte" fetch --depth 1 https://github.com/hirsel-lang/svelte 4f308feed9acaa1d745781e4ce2c085500169b80
         git -C "$workspace/svelte" checkout -q --detach FETCH_HEAD
         cat > "$workspace/hirsel.hdata" <<'HDATA'
         pkg_v1.Workspace(
@@ -60,12 +60,12 @@ jobs:
           node-version: 24
           cache: npm
 
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@cb2721d8d03a49262cef300103c831ff777bc34f
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@2539bbe784d09a2adb3938eebacefaf711d8a0f7
         with:
-          seed: bootstrap-f6e2ac89
-          sha256: 2f310795e2eb3fce91500b24ed748910ea4832680ce69d81d5a9fe9891bf8eb1
+          seed: bootstrap-4fc037ac
+          sha256: f322eee87edaff6a3b755334ac0e4b366bb0663721168bd46ad524aa42fd65ee
 
-      - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@cb2721d8d03a49262cef300103c831ff777bc34f
+      - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@2539bbe784d09a2adb3938eebacefaf711d8a0f7
 
       - run: npm ci
 
