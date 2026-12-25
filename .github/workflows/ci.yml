@@ -19,8 +19,8 @@ jobs:
   laws:
     uses: hirsel-lang/.github/.github/workflows/package-laws.yml@2539bbe784d09a2adb3938eebacefaf711d8a0f7
     with:
-      seed: bootstrap-09acc7dd
-      seed-sha256: bbbbfdd0dbac58e3884334b5d1051c0c5d48664e60da7fcc210e50f3d764ec19
+      seed: bootstrap-58019dfa
+      seed-sha256: 57c1cc629cdcaf8cb7afcf2c9d92f0f6905f33e3d1feff682e928c16ae15750b
       required: |-
         hirsel.ai/signaldesk_react@0/main/a_refused_transition_leaves_the_whole_batch_untouched
         hirsel.ai/signaldesk_react@0/main/a_viewer_cannot_write_and_a_refused_write_changes_nothing
@@ -39,7 +39,7 @@ jobs:
         mkdir "$workspace/react"
         cp -R example notes "$workspace/react/"
         git init -q "$workspace/svelte"
-        git -C "$workspace/svelte" fetch --depth 1 https://github.com/hirsel-lang/svelte 2134573d0b4d9bbc5807c904a85699f0eef63d17
+        git -C "$workspace/svelte" fetch --depth 1 https://github.com/hirsel-lang/svelte 1db160b3e6d21173bff018cf2bd3a21287224b40
         git -C "$workspace/svelte" checkout -q --detach FETCH_HEAD
         cat > "$workspace/hirsel.hdata" <<'HDATA'
         pkg_v1.Workspace(
@@ -62,8 +62,8 @@ jobs:
 
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@2539bbe784d09a2adb3938eebacefaf711d8a0f7
         with:
-          seed: bootstrap-09acc7dd
-          sha256: bbbbfdd0dbac58e3884334b5d1051c0c5d48664e60da7fcc210e50f3d764ec19
+          seed: bootstrap-58019dfa
+          sha256: 57c1cc629cdcaf8cb7afcf2c9d92f0f6905f33e3d1feff682e928c16ae15750b
 
       - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@2539bbe784d09a2adb3938eebacefaf711d8a0f7
 
@@ -87,7 +87,7 @@ jobs:
 
       - name: Build the Place
         working-directory: example
-        run: hirsel build . --frozen --compile-timeout 16m -o "$RUNNER_TEMP/place"
+        run: hirsel build . --frozen --approve sha256:dfa5e920d17ffb5e88d066789c010b1cdd305813e0f2fa2e3a48a9fdf661a8bd --compile-timeout 16m -o "$RUNNER_TEMP/place"
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium

@@ -39,9 +39,9 @@ notes/                      the incident notes compute machine (Wasm32, runs in 
 ## Run it
 
 Use Node 22 or newer to build the browser assets, and the Hirsel toolchain that CI uses,
-[`bootstrap-09acc7dd`].
+[`bootstrap-58019dfa`].
 
-[`bootstrap-09acc7dd`]: https://github.com/hirsel-lang/hirsel/releases/tag/bootstrap-09acc7dd
+[`bootstrap-58019dfa`]: https://github.com/hirsel-lang/hirsel/releases/tag/bootstrap-58019dfa
 
 ### Production: one Place, one port
 
